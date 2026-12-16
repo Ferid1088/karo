@@ -1,7 +1,7 @@
 """Provider-Auswahl — die einzige Stelle, die Namen zu Adaptern auflöst.
 
 `Config.ai_provider` ist die einzige Wahrheit für die Wahl. Hier gibt es
-keine `if provider == "devin"`-Verzweigungen, nur eine Tabelle.
+keine `if provider == "apimaster"`-Verzweigungen, nur eine Tabelle.
 """
 from __future__ import annotations
 
@@ -9,13 +9,13 @@ import os
 
 from .base import AISetupError
 from .provider import AIProvider
-from .providers.devin import DevinProvider
+from .providers.apimaster import APIMasterProvider
 from .providers.openrouter import OpenRouterProvider
 
 #: Anbieter-Schlüssel → Adapter-Klasse. Neue Anbieter tragen hier eine Zeile
 #: ein — sonst nirgendwo.
 PROVIDERS: dict[str, type] = {
-    "devin": DevinProvider,
+    "apimaster": APIMasterProvider,
     "openrouter": OpenRouterProvider,
 }
 

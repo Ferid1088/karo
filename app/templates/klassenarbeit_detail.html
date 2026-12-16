@@ -64,7 +64,8 @@
 
 <section class="card exam-detail-section" aria-labelledby="exam-topics-title">
   <header class="exam-detail-section-head"><div><p class="exam-section-kicker">DEIN LERNWEG</p><h2 id="exam-topics-title">Themen, die du können sollst</h2></div><span class="exam-count">{{ e.topics|length }}</span></header>
-  <div class="exam-topic-list">{% for t in e.topics %}
+  {% set weiter = '/klassenarbeit/' ~ e.id ~ '#exam-topics-title' %}{% include '_exam_themen_haken.html' %}
+  <div class="exam-topic-list">{% for t in e.topics|sort(attribute='created_at', reverse=true) %}
     <article class="exam-topic-row"><span class="topic-dot {{ t.learning_status }}"></span><div class="exam-topic-copy"><strong>{{ t.label }}</strong><small>{{ t.subject|fachname }}{% if t.content_level %} · {{ t.content_level }}{% endif %}{% set z = (e.aufwand.themen|selectattr('topic_id','equalto',t.id)|first) %}{% if z %} · etwa {{ z.min }}–{{ z.max }} Min.{% endif %}</small>{% if z %}<small class="exam-topic-quelle">{{ z.quelle if z.quelle else 'noch nie zusammen geübt' }}</small>{% endif %}</div><span class="exam-status {{ t.learning_status }}">{{ t.status_label }}</span><form method="post" action="/klassenarbeit/{{ e.id }}/lernen/start">{{ csrf_input() }}<input type="hidden" name="topic_id" value="{{ t.id }}"><button class="quiet" type="submit">{{ 'Wiederholen' if t.learning_status == 'sicher' else 'Öffnen' }}</button></form></article>
   {% else %}<p class="hint">Zu dieser Arbeit sind noch keine Themen hinterlegt.</p>{% endfor %}</div>
 </section>

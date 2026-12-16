@@ -1,0 +1,49 @@
+.curriculum-page { max-width: 1120px; }
+.curriculum-hero { display:flex; align-items:flex-start; justify-content:space-between; gap:1.5rem; margin-bottom:1.25rem; }
+.curriculum-hero h1 { margin:.1rem 0 .25rem; }
+.curriculum-hero .lead { max-width:42rem; margin:0; color:var(--muted); }
+.eyebrow { margin:0; color:var(--ink); font-size:.75rem; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
+.curriculum-connection { display:flex; align-items:flex-start; gap:.6rem; min-width:230px; padding:.75rem .85rem; border:1px solid var(--border); border-radius:14px; background:var(--surface); }
+.curriculum-connection strong, .curriculum-connection small { display:block; }
+.curriculum-connection small { margin-top:.15rem; overflow-wrap:anywhere; color:var(--muted); font-size:.75rem; }
+.connection-dot { width:.65rem; height:.65rem; flex:none; margin-top:.25rem; border-radius:50%; background:var(--muted); }
+.curriculum-connection.is-on .connection-dot { background:var(--ok); box-shadow:0 0 0 4px var(--ok-bg); }
+.curriculum-connection.is-off .connection-dot { background:var(--warn); box-shadow:0 0 0 4px var(--warn-bg); }
+.curriculum-stats { display:grid; grid-template-columns:repeat(4, 1fr); gap:.75rem; margin-bottom:1.25rem; }
+.curriculum-stat { padding:1rem; border:1px solid var(--border); border-radius:16px; background:var(--surface); }
+.curriculum-stat strong { display:block; color:var(--ink); font-size:1.7rem; line-height:1; }
+.curriculum-stat span { display:block; margin-top:.45rem; color:var(--muted); font-size:.8rem; }
+.curriculum-card, .curriculum-empty-state { border:1px solid var(--border); border-radius:18px; background:var(--surface); box-shadow:0 4px 0 var(--border); }
+.curriculum-card { overflow:hidden; }
+.curriculum-card-head { display:flex; align-items:end; justify-content:space-between; gap:1rem; padding:1.1rem 1.15rem; border-bottom:1px solid var(--border); }
+.curriculum-card-head h2 { margin:0; }
+.curriculum-card-head p { margin:.25rem 0 0; color:var(--muted); font-size:.85rem; }
+.curriculum-filter { display:grid; gap:.25rem; min-width:220px; color:var(--muted); font-size:.78rem; font-weight:700; }
+.curriculum-filter input { min-height:40px; padding:.5rem .7rem; border:1px solid var(--border-firm); border-radius:10px; background:var(--surface); color:var(--text); font:inherit; }
+.curriculum-filter input:focus-visible { outline:3px solid color-mix(in srgb, var(--ink) 28%, transparent); outline-offset:2px; }
+.curriculum-table-wrap { overflow-x:auto; }
+.curriculum-table { width:100%; border-collapse:collapse; }
+.curriculum-table th, .curriculum-table td { padding:.85rem 1rem; border-bottom:1px solid var(--border); text-align:left; vertical-align:top; }
+.curriculum-table th { color:var(--muted); font-size:.72rem; letter-spacing:.05em; text-transform:uppercase; }
+.curriculum-table td small { display:block; margin-top:.25rem; color:var(--muted); font-size:.75rem; }
+.curriculum-table tbody tr:last-child td { border-bottom:0; }
+.curriculum-table tbody tr:hover { background:var(--surface-2); }
+.curriculum-table code { color:var(--text); font-size:.75rem; overflow-wrap:anywhere; }
+.subject-pill, .status-pill { display:inline-block; padding:.25rem .5rem; border-radius:999px; font-size:.73rem; font-weight:800; }
+.subject-pill { background:var(--ink-soft); color:var(--ink); }
+.status-pill.ready { background:var(--ok-bg); color:var(--ok); }
+.status-pill.pending { background:var(--warn-bg); color:var(--warn); }
+.source-label { font-weight:700; }
+.curriculum-empty { margin:1rem; padding:1rem; color:var(--muted); text-align:center; }
+.curriculum-empty-state { padding:3rem 1.5rem; text-align:center; }
+.curriculum-empty-state h2 { margin:.75rem 0 .35rem; }
+.curriculum-empty-state p { max-width:34rem; margin:0 auto 1.25rem; color:var(--muted); }
+.empty-icon { display:grid; place-items:center; width:56px; height:56px; margin:0 auto; border-radius:16px; background:var(--ink-soft); color:var(--ink); }
+.empty-icon svg { width:28px; height:28px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+@media (max-width:760px) {
+  .curriculum-hero, .curriculum-card-head { align-items:stretch; flex-direction:column; }
+  .curriculum-connection { min-width:0; }
+  .curriculum-stats { grid-template-columns:repeat(2, 1fr); }
+  .curriculum-filter { min-width:0; }
+}
+@media (prefers-reduced-motion: reduce) { .curriculum-table tbody tr { transition:none; } }

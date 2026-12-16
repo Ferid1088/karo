@@ -123,10 +123,10 @@ def test_settings_save_does_not_reopen_google_login(client, fake_llm, app_env, m
 
 def test_disconnected_ai_keeps_settings_available(client, fake_llm, app_env,
                                                      monkeypatch):
-    """Ist DEVIN_API_KEY nicht gesetzt, bleiben die Einstellungen erreichbar —
+    """Ist APIMaster_KEY nicht gesetzt, bleiben die Einstellungen erreichbar —
     sonst käme man nie mehr an die anderen Bereiche."""
     einrichten(client, fake_llm)
-    monkeypatch.delenv("DEVIN_API_KEY")
+    monkeypatch.delenv("APIMaster_KEY")
     page = client.get('/setup')
     assert 'data-settings-form' in page.text
     assert 'action="/setup/credentials"' not in page.text

@@ -1,0 +1,30 @@
+{# Formular „Neue Klassenarbeit“ — liegt im Pop-up der Übersicht. #}
+  <form method="post" action="/klassenarbeit" class="form-grid exam-create-form">{{ csrf_input() }}
+    <div class="two-col compact">
+      <div class="field"><label for="exam_date">Termin</label><input type="date" id="exam_date" name="exam_date" min="{{ today }}" value="{{ draft.get('exam_date', '') or '' }}" required></div>
+      <div class="field"><label for="exam_subject">Fach</label><select id="exam_subject" name="fach" required>{% set gewaehlt = draft.get('fach') or aktives_fach %}{% for key, label in faecher %}<option value="{{ key }}" {{ 'selected' if key == gewaehlt }}>{{ label }}</option>{% endfor %}</select></div>
+    </div>
+    <fieldset class="exam-picker">
+      <legend>Prüfungsthemen</legend>
+      <p class="hint">Wähle Themen aus der Liste, tippe eigene ein und/oder lade ein Themenblatt hoch — alles zusammen ergibt deine Themen.</p>
+      <input type="search" id="exam_picker_filter" placeholder="Thema suchen …" autocomplete="off" aria-label="Thema suchen">
+      <div class="exam-picker-list" id="exam_picker_list" role="group" aria-label="Deine Lernthemen, zuletzt hinzugefügte zuerst">
+        {% for t in themen_auswahl %}
+        <label data-fach="{{ t.fach }}" data-text="{{ t.label|lower }}"><input type="checkbox" name="vorhandene" value="{{ t.label }}" {{ 'checked' if t.label in (draft.get('vorhandene') or []) }}><span>{{ t.label }}</span><small>{{ t.datum }}</small></label>
+        {% endfor %}
+        <p class="hint exam-picker-leer" hidden>Keine passenden Lernthemen in diesem Fach.</p>
+      </div>
+      <label for="exam_topics">Weitere Themen <small>(ein Thema pro Zeile oder mit Komma)</small></label>
+      <textarea id="exam_topics" name="themen" rows="3" placeholder="Brüche addieren&#10;Brüche kürzen&#10;Textaufgaben">{{ draft.get('themen', '') }}</textarea>
+    </fieldset>
+    {# Oder das Themenblatt einlesen lassen: im Browser gelesen, nur Text
+       geht weiter — die erkannten Prüfungsinhalte landen oben im Feld und
+       bleiben änderbar. Termin, Fach und das Anlegen entscheidet das
+       Formular. Alles davon bleibt unter /klassenarbeit — das Skript
+       reicht den bisherigen Formularstand an den Upload weiter. #}
+    <p class="actions">
+      <a class="zweit-aktion" href="/klassenarbeit/themenblatt" data-formularstand>📄 Themenblatt hochladen</a>
+      <a class="zweit-aktion" href="/klassenarbeit/themenblatt?kamera=1" data-formularstand>Foto machen</a>
+    </p>
+    <button type="submit">Klassenarbeit anlegen →</button>
+</form>

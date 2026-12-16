@@ -10,6 +10,7 @@
       <h3 id="exam-title-{{ e.id }}"><a href="/klassenarbeit/{{ e.id }}">{{ e.subject|fachname }}</a></h3>
       <p><time datetime="{{ e.exam_date }}">{{ e.exam_date|datum }}</time>{% if past %} · geschrieben{% endif %}</p>
     </div>
+    {% if not past %}{% set weiter = '/klassenarbeit#exam-' ~ e.id %}{% include '_exam_themen_haken.html' %}{% endif %}
     <dl class="exam-overview-stats">
       <div class="readiness"><dt>Sicher</dt><dd>{% if e.topics %}{{ e.mastered }}<small> / {{ e.topics|length }}</small>{% else %}–{% endif %}</dd><span>{{ 'Themen' if e.topics else 'Themen fehlen' }}</span></div>
       <div class="minutes"><dt>Lernzeit</dt><dd>{{ e.woche.planned_minutes }}<small> Min.</small></dd><span>geplant</span></div>
@@ -82,4 +83,64 @@
   </details>
   {% endif %}
 </div>
+
+{# „Neue Klassenarbeit“ als Pop-up auf dieser Seite. Ohne JavaScript bleibt
+   der Link /klassenarbeit/neu: dieselbe Übersicht, Pop-up gleich offen. #}
+<dialog id="neue-arbeit-dialog" class="exam-dialog" aria-labelledby="neue-arbeit-titel">
+  <header class="exam-dialog-head">
+    <h2 id="neue-arbeit-titel"><img class="pruefung-zeichen" src="/static/pruefung-symbol.svg" alt="" aria-hidden="true">Neue Klassenarbeit</h2>
+    <button type="button" class="exam-dialog-close" data-dialog-close aria-label="Schließen">×</button>
+  </header>
+  <p class="hint">1. Termin und Themen → 2. Lerntage wählen → 3. Vorbereiten</p>
+  {% include '_klassenarbeit_form.html' %}
+</dialog>
+<script>
+(function () {
+  var dialog = document.getElementById("neue-arbeit-dialog");
+  if (!dialog || typeof dialog.showModal !== "function") return;
+  function oeffnen() { if (!dialog.open) dialog.showModal(); }
+  function schliessen() {
+    dialog.close();
+    if (location.pathname !== "/klassenarbeit") history.replaceState(null, "", "/klassenarbeit");
+  }
+  document.querySelectorAll('a[href="/klassenarbeit/neu"]').forEach(function (a) {
+    a.addEventListener("click", function (e) { e.preventDefault(); oeffnen(); });
+  });
+  dialog.querySelectorAll("[data-dialog-close]").forEach(function (b) { b.addEventListener("click", schliessen); });
+  dialog.addEventListener("cancel", function () {
+    if (location.pathname !== "/klassenarbeit") history.replaceState(null, "", "/klassenarbeit");
+  });
+  dialog.addEventListener("click", function (e) { if (e.target === dialog) schliessen(); });
+  {% if neu_offen %}/* neu-offen */ oeffnen();{% endif %}
+
+  // Themenauswahl: nur Themen des gewählten Fachs, durchsuchbar.
+  var formular = dialog.querySelector("form");
+  var fach = formular.elements["fach"], filter = document.getElementById("exam_picker_filter");
+  var liste = document.getElementById("exam_picker_list");
+  function filtern() {
+    var q = (filter.value || "").trim().toLowerCase(), sichtbar = 0;
+    liste.querySelectorAll("label[data-fach]").forEach(function (l) {
+      var ok = l.dataset.fach === fach.value && (!q || l.dataset.text.indexOf(q) >= 0);
+      l.hidden = !ok; if (ok) sichtbar++;
+    });
+    liste.querySelector(".exam-picker-leer").hidden = sichtbar > 0;
+  }
+  filter.addEventListener("input", filtern); fach.addEventListener("change", filtern); filtern();
+
+  // Was im Formular steht, geht zum Themenblatt-Upload mit und kommt zurück.
+  dialog.querySelectorAll("a[data-formularstand]").forEach(function (link) {
+    link.addEventListener("click", function () {
+      var ziel = new URL(link.getAttribute("href"), location.origin);
+      var gewaehlt = Array.prototype.map.call(
+        formular.querySelectorAll('input[name="vorhandene"]:checked'), function (c) { return c.value; });
+      var themen = gewaehlt.concat(formular.elements["themen"].value.split("\n")
+        .map(function (z) { return z.trim(); }).filter(Boolean)).join("\n");
+      if (formular.elements["exam_date"].value) ziel.searchParams.set("termin", formular.elements["exam_date"].value);
+      if (fach.value) ziel.searchParams.set("fach", fach.value);
+      if (themen) ziel.searchParams.set("themen", themen);
+      link.setAttribute("href", ziel.pathname + ziel.search);
+    });
+  });
+})();
+</script>
 {% endblock %}

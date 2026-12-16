@@ -1,6 +1,6 @@
 {% extends "learning_base.html" %}
 {% block title %}{{ fach|fachname }} – {{ companion_name }}{% endblock %}
-{% block page_styles %}<link rel="stylesheet" href="/static/meine-themen.css?v={{ asset_version|default('0') }}">{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="/static/meine-themen.css?v={{ asset_version|default('0') }}"><link rel="stylesheet" href="/static/topic-picker.css?v=2"><script src="/static/topic-picker.js?v=2" defer></script>{% endblock %}
 {% block content %}
 <div class="topics-page">
   <header class="topics-header">
@@ -8,7 +8,6 @@
     <div class="topics-intro">
       <h1>{{ fach|fachname }}</h1>
       <p>Deine Themen in {{ fach|fachname }}. Karo begleitet dich Schritt für Schritt.</p>
-      {% if cfg.schulblaetter_kind %}<a class="topics-sheets" href="/wissen?fach={{ fach }}">Schulblätter in {{ fach|fachname }} →</a>{% endif %}
     </div>
     <a class="topics-primary" href="/lernen/neu?fach={{ fach }}"><span aria-hidden="true">+</span> Neues Thema</a>
   </header>
@@ -25,7 +24,8 @@
       <div class="topics-search-field">
         <label class="sr" for="topic-search">Thema suchen</label>
         <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
-        <input id="topic-search" name="q" value="{{ query }}" placeholder="Welches Thema suchst du?" type="search">
+        <input id="topic-search" name="q" value="{{ query }}" placeholder="Welches Thema suchst du? Oder eins aus der Liste wählen" type="search" list="topic-suggest" autocomplete="off" onchange="this.form.submit()">
+        <datalist id="topic-suggest">{% for t in vorschlaege %}<option value="{{ t.label }}">{{ t.hinzugefuegt }}</option>{% endfor %}</datalist>
       </div>
       <button class="topics-search-submit quiet" type="submit">Suchen</button>
     </form>
@@ -36,41 +36,10 @@
   </section>
   {% endif %}
 
-  <div class="topics-grid">
+  <div class="topics-rows" role="list">
     {% for t in themen %}
-    <article class="topics-card state-{{ t.learning_status }}" aria-labelledby="topic-title-{{ t.id }}" data-topic-id="{{ t.id }}">
-      <div class="topics-card-top">
-        <span class="topics-symbol" aria-hidden="true">{% if t.subject|lower == 'mathematik' %}½{% elif t.subject|lower in ['deutsch','englisch','französisch'] %}Aa{% else %}<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v15M12 5C8 2 4 3 2 4v15c4-2 7-1 10 1 3-2 6-3 10-1V4c-2-1-6-2-10 1Z"/></svg>{% endif %}</span>
-        <span class="topics-badge">{% if t.learning_status == 'sicher' %}<span aria-hidden="true">✓</span> Sicher{% elif t.learning_status == 'verstanden' %}Verstanden{% elif t.learning_status == 'bearbeitung' %}Am Lernen{% else %}Neu{% endif %}</span>
-        {% if nachfrage != t.id|string %}
-        <details class="topics-menu">
-          <summary aria-label="Optionen für {{ t.label }}"><span aria-hidden="true">···</span></summary>
-          <div><a href="/lernen/{{ fach }}?q={{ query|urlencode }}&amp;status={{ status|urlencode }}&amp;weg={{ t.id }}#topic-title-{{ t.id }}">Thema weglegen</a></div>
-        </details>
-        {% endif %}
-      </div>
-      <p class="topics-subject">{{ t.subject|fachname }}{% if t.content_level %} · {{ t.content_level }}{% endif %}</p>
-      <h2 id="topic-title-{{ t.id }}">{{ t.label }}</h2>
-      <p class="topics-hint">{% if t.learning_status == 'sicher' %}Das kannst du schon. Wiederholen hält dich fit.{% elif t.learning_status == 'verstanden' %}Verstanden hast du es. Sicher wird es mit der Wiederholung.{% elif t.learning_status == 'bearbeitung' %}Mach in deinem Tempo weiter.{% else %}Entdecke das Thema mit Karo.{% endif %}</p>
-      {% if nachfrage == t.id|string %}
-      <div class="karte-nachfrage">
-        <b>Dieses Thema weglegen?</b>
-        <small>Du findest es unter „Erfolge“ und kannst es dort zurückholen.</small>
-        <div class="karte-nachfrage-wege">
-          <form method="post" action="/lernen/{{ t.id }}/loeschen">{{ csrf_input() }}<button class="loeschen-echt" type="submit">Ja, weglegen</button></form>
-          <a class="quiet btn" href="/lernen/{{ fach }}?q={{ query|urlencode }}&amp;status={{ status|urlencode }}">Behalten</a>
-        </div>
-      </div>
-      {% else %}
-      <form method="post" action="{{ '/lernen/adaptiv/start' if cfg.adaptive_learning_enabled|default(false) else '/lernzyklus/' ~ t.id ~ '/quiz/starten' }}" class="topics-start">
-        {{ csrf_input() }}
-        <input type="hidden" name="topic_id" value="{{ t.id }}">
-        <input type="hidden" name="thema" value="{{ t.label }}">
-        <input type="hidden" name="modus" value="bildschirm">
-        <button class="quiet" type="submit" aria-label="{{ 'Weiterlernen' if t.learning_status in ('bearbeitung', 'verstanden') else 'Wiederholen' if t.learning_status == 'sicher' else 'Starten' }}: {{ t.label }}">{{ 'Weiterlernen' if t.learning_status in ('bearbeitung', 'verstanden') else 'Wiederholen' if t.learning_status == 'sicher' else 'Starten' }} <span aria-hidden="true">→</span></button>
-      </form>
-      {% endif %}
-    </article>
+    {% set zeilen_fach = fach %}
+    {% include '_themen_zeile.html' %}
     {% else %}
     <section class="topics-empty">
       <img src="/static/karo-owl-book.png" alt="" width="100" height="100">
@@ -88,4 +57,34 @@
   </div>
 </div>
 {% include '_learning_support.html' %}
+
+{# „Neues Thema“ als Pop-up. Mit neu_offen ist es schon im HTML geöffnet —
+   so geht es auch ohne JavaScript; das Skript macht daraus ein echtes Modal. #}
+<dialog id="neues-thema-dialog" class="topic-dialog" aria-labelledby="neues-thema-titel" {{ 'open' if neu_offen }}>
+  <header class="topic-dialog-head">
+    <div><p class="eyebrow">NEUGIER IST EIN GUTER ANFANG</p><h2 id="neues-thema-titel">Was möchtest du verstehen?</h2><p>Beschreibe dein Thema oder wähle eins aus.</p></div>
+    <a class="topic-dialog-close" href="/lernen/{{ fach }}" data-dialog-close aria-label="Schließen">×</a>
+  </header>
+  {% include '_thema_neu_form.html' %}
+</dialog>
+<script>
+(function () {
+  var dialog = document.getElementById("neues-thema-dialog");
+  if (!dialog || typeof dialog.showModal !== "function") return;
+  function oeffnen() { if (dialog.open) dialog.close(); dialog.showModal(); }
+  function ruecksprung() {
+    if (location.pathname !== "/lernen/{{ fach }}") history.replaceState(null, "", "/lernen/{{ fach }}");
+  }
+  function schliessen() { dialog.close(); ruecksprung(); }
+  document.querySelectorAll('a[href^="/lernen/neu"]').forEach(function (a) {
+    a.addEventListener("click", function (e) { e.preventDefault(); oeffnen(); });
+  });
+  dialog.querySelectorAll("[data-dialog-close]").forEach(function (b) {
+    b.addEventListener("click", function (e) { e.preventDefault(); schliessen(); });
+  });
+  dialog.addEventListener("cancel", ruecksprung);
+  dialog.addEventListener("click", function (e) { if (e.target === dialog) schliessen(); });
+  {% if neu_offen %}/* neu-offen */ oeffnen();{% endif %}
+})();
+</script>
 {% endblock %}

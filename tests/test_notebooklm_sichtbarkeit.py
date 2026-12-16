@@ -33,7 +33,7 @@ def test_die_uebrigen_einstellungen_bleiben(client, fake_llm,
     seite = client.get("/setup").text
 
     assert "Lernmaterial und Lernen" in seite
-    assert "Devin-Verbindung" in seite
+    assert "APIMaster-Verbindung" in seite
     assert "max_lernrunden" in seite
 
 

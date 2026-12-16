@@ -14,14 +14,15 @@ def test_school_material_stays_available_to_parents_and_child_access_is_configur
         assert 'Schulmaterial hinzufügen' in parent_page
         # "Heute" bleibt beim Tag; die Schulblätter stehen unter Lernen.
         assert '<h2>Schulblätter</h2>' not in client.get('/').text
+        # Die Schulblätter-Karte steht nicht mehr auf der Themenliste.
         for path in ('/lernen?status=neu', '/lernzyklus?status=neu'):
-            assert ('<h2>Schulblätter</h2>' in client.get(path).text) is enabled
+            assert '<h2>Schulblätter</h2>' not in client.get(path).text
     kind_modus_aktivieren(client)
     assert 'href="/wissen' not in client.get('/').text
     app_env.config.update(schulblaetter_kind=True)
     for path in ('/lernen?status=neu', '/lernzyklus?status=neu'):
-        # Schulblätter gibt es nur je Fach: der Link führt ins aktive Fach.
-        assert 'href="/wissen?fach=mathematik"' in client.get(path).text
+        # Auch der Verweis in der Fachkopfzeile ist entfernt.
+        assert 'href="/wissen?fach=mathematik"' not in client.get(path).text
 
 
 @pytest.mark.parametrize('index,upload,scan,detail', [

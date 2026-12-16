@@ -4,7 +4,7 @@
 > denen frühere Umbauten angeleitet wurden — sie beschreibt, was damals
 > gemacht werden sollte, nicht den heutigen Stand. Namen des damaligen
 > Anbieters bleiben hier stehen, weil das Protokoll sonst verfälscht wäre.
-> Aktuell ist Devin der einzige KI-Anbieter (`app/ai/`,
+> Aktuell ist APIMaster der einzige KI-Anbieter (`app/ai/`,
 > `docs/API_INVENTORY.md`).
 
 Reihenfolge einhalten. Einen Prompt erst geben, wenn der vorige **fertig** ist (Bedingung steht jeweils unten).

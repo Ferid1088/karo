@@ -134,9 +134,12 @@ def test_generation_wait_resume_and_database_reuse(client, fake_llm, app_env, mo
     session = app_env.db.q1("SELECT id FROM lern_sitzung ORDER BY id DESC LIMIT 1")
     entry = store.eingabe(store.sitzung(session["id"])["eingabe_id"])
     assert entry["topic_id"] == tid
-    assert len(fake_llm.calls) == 2  # Author and independent class review.
+    # Unterthemen entstehen nebenher und gehören nicht zur Lektion.
+    def lektion_calls():
+        return [c for c in fake_llm.calls if c.get("purpose") != "thema_teile"]
+    assert len(lektion_calls()) == 2  # Author and independent class review.
     client.post(base + "/start", data={"_csrf": token, "topic_id": tid})
-    assert len(fake_llm.calls) == 2  # Reuse makes no additional model call.
+    assert len(lektion_calls()) == 2  # Reuse makes no additional model call.
     # Generated lessons without an explicit confirmation use another checked task.
     post(client, token, base, session["id"], "anker", "Würfel")
     post(client, token, base, session["id"], "diagnose", "8")

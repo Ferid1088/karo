@@ -1,0 +1,70 @@
+{# Eine Themenzeile. Erwartet: t (Thema), zeilen_fach (Fach der Seite oder 'archiv'). #}
+{% set archiviert = zeilen_fach == 'archiv' %}
+<article class="topic-row {{ 'aus-blatt' if t.aus_blatt else 'eingetragen' }} {{ 'nicht-im-weg' if t.journey_hidden and not archiviert }}" role="listitem" data-topic-id="{{ t.id }}">
+  {% if not archiviert %}
+  <form id="lw-{{ t.id }}" method="post" action="/lernen/{{ t.id }}/lernweg" class="topic-row-weg">
+    {{ csrf_input() }}
+    <input type="hidden" name="fach" value="{{ zeilen_fach }}">
+    <input type="hidden" name="sichtbar" value="{{ '0' if not t.journey_hidden else '1' }}">
+    <label class="topic-check" title="{{ 'Im Lernweg zeigen' if t.journey_hidden else 'Aus dem Lernweg ausblenden' }}">
+      <input type="checkbox" {{ '' if t.journey_hidden else 'checked' }} onchange="this.form.submit()" aria-label="„{{ t.label }}“ im Lernweg zeigen">
+    </label>
+    <noscript><button class="quiet" type="submit">Übernehmen</button></noscript>
+  </form>
+  {% endif %}
+  <div class="topic-row-main">
+    <h2>{{ t.label }}</h2>
+    <p class="topic-row-meta">
+      <span class="topic-source" title="{{ 'Von Karo aus hochgeladenen Blättern gelesen' if t.aus_blatt else 'Von dir eingetragen' }}">{{ 'Aus Blatt' if t.aus_blatt else 'Eingetragen' }}</span>
+      {% if archiviert %}<span>{{ t.subject|fachname }}</span>{% endif %}
+      {% if t.content_level %}<span>{{ t.content_level }}</span>{% endif %}
+      {% if t.hinzugefuegt %}<span>Hinzugefügt {{ t.hinzugefuegt }}</span>{% endif %}
+      {% if t.quellen and (role != 'child' or cfg.schulblaetter_kind) %}
+        {% for q in t.quellen[:2] %}<a class="topic-doc" href="/wissen/{{ q.id }}" title="{{ q.name }}">📎 {{ q.name|truncate(22, True, '…') }}</a>{% endfor %}
+        {% if t.quellen|length > 2 %}<span>+{{ t.quellen|length - 2 }}</span>{% endif %}
+      {% elif t.quellen %}<span>📎 {{ t.quellen|length }} Blatt{{ 'er' if t.quellen|length > 1 else '' }}</span>{% endif %}
+    </p>
+  </div>
+  {% if not archiviert and t.teile %}
+  <details class="topic-parts">
+    <summary>Unterthemen <small>{{ t.teile_aktiv }} von {{ t.teile|length }} aktiv</small></summary>
+    <ul class="topic-parts-list">
+      {% for x in t.teile %}
+      <li class="{{ '' if x.aktiv else 'abgewaehlt' }}">
+        <form method="post" action="/lernen/{{ t.id }}/teil/{{ x.id }}/aktiv">
+          {{ csrf_input() }}<input type="hidden" name="fach" value="{{ zeilen_fach }}">
+          <input type="hidden" name="aktiv" value="{{ '0' if x.aktiv else '1' }}">
+          <label><input type="checkbox" {{ 'checked' if x.aktiv }} onchange="this.form.submit()" aria-label="„{{ x.label }}“ aktiv"><span>{{ x.label }}</span></label>
+          <noscript><button type="submit" class="quiet">Übernehmen</button></noscript>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+  {% if not archiviert %}
+  <span class="topics-badge topic-row-status state-{{ t.learning_status }}">{{ {'sicher': '✓ Sicher', 'verstanden': 'Verstanden', 'bearbeitung': 'Am Lernen'}.get(t.learning_status, 'Neu') }}</span>
+  <form method="post" action="{{ '/lernen/adaptiv/start' if cfg.adaptive_learning_enabled|default(false) else '/lernzyklus/' ~ t.id ~ '/quiz/starten' }}" class="topic-row-start">
+    {{ csrf_input() }}
+    <input type="hidden" name="topic_id" value="{{ t.id }}">
+    <input type="hidden" name="thema" value="{{ t.label }}">
+    <input type="hidden" name="modus" value="bildschirm">
+    <button class="quiet" type="submit" aria-label="{{ 'Weiterlernen' if t.learning_status in ('bearbeitung', 'verstanden') else 'Wiederholen' if t.learning_status == 'sicher' else 'Starten' }}: {{ t.label }}">{{ 'Weiterlernen' if t.learning_status in ('bearbeitung', 'verstanden') else 'Wiederholen' if t.learning_status == 'sicher' else 'Starten' }} →</button>
+  </form>
+  {% endif %}
+  <details class="topics-menu topic-row-menu">
+    <summary aria-label="Optionen für {{ t.label }}"><span aria-hidden="true">···</span></summary>
+    <div>
+      {% if archiviert %}
+      <form method="post" action="/lernen/{{ t.id }}/zurueckholen">{{ csrf_input() }}<input type="hidden" name="fach" value="archiv"><button type="submit" class="quiet">Zurückholen</button></form>
+      {% else %}
+      <form method="post" action="/lernen/{{ t.id }}/archivieren">{{ csrf_input() }}<input type="hidden" name="fach" value="{{ zeilen_fach }}"><button type="submit" class="quiet">Archivieren</button></form>
+      {% endif %}
+      <details class="topic-delete">
+        <summary>Löschen</summary>
+        <p>Endgültig löschen?</p>
+        <form method="post" action="/lernen/{{ t.id }}/endgueltig-loeschen">{{ csrf_input() }}<input type="hidden" name="fach" value="{{ zeilen_fach }}"><button type="submit" class="loeschen-echt">Ja, löschen</button></form>
+      </details>
+    </div>
+  </details>
+</article>

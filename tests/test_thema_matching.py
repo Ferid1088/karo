@@ -194,3 +194,48 @@ def test_die_genaueste_lektion_gewinnt(client, fake_llm, app_env):
         "Brüche mit verschiedenen Nennern addieren", "mathematik")
     assert treffer is not None
     assert treffer["konzept_key"] == "ungleichnamig-addieren"
+
+
+def test_beugung_mitten_im_wort_trifft_aber_wortfamilien_nicht():
+    """„Volumenformeln für Prismen" bestellt, „Volumen eines Prismas
+    berechnen" geliefert: Prisma/Prismen ist dieselbe Vokabel. Das Fehlen
+    dieser Regel liess Karo richtige Lieferungen verwerfen, der Dienst
+    schrieb sie neu — in Schleife."""
+    prisma = {"label": "Volumen eines Prismas berechnen",
+              "stichworte": ["prisma volumen", "volumen berechnen",
+                             "volumenformel prisma", "v = g * h"]}
+
+    def trifft(thema):
+        return trifft_thema(normalisiere_thema(thema), prisma)
+
+    assert trifft("Volumenformeln für Prismen")
+    assert trifft("Volumen von Prismen")
+    assert trifft("Volumenberechnung von Prismen")   # Zusammensetzung
+    # Dieselbe Lieferung mit den Stichworten, die ein Modell wirklich schrieb.
+    echt = {"label": "Volumen eines Prismas berechnen",
+            "stichworte": ["Volumenformeln für Prismen", "Prisma", "Grundfläche",
+                           "Körperhöhe", "Rauminhalt", "V = G · h"]}
+    for thema in ("Volumenberechnung von Prismen", "Volumenformeln für Prismen",
+                  "Volumen von Prismen"):
+        assert trifft_thema(normalisiere_thema(thema), echt), thema
+    assert trifft("Volumen eines Prismas berechnen")
+    # Andere Konzepte bleiben draussen.
+    assert not trifft("Volumen von Zylindern")
+    assert not trifft("Oberfläche von Prismen")
+    # Bekannte Schwaeche des Katalogs, nicht der Regel: das Stichwort
+    # „volumen berechnen" ist allgemein und trifft auch Zylinder. Die
+    # Zusammensetzung verhaelt sich nur wie die getrennte Schreibweise.
+    assert (trifft("Volumenberechnung von Zylindern")
+            == trifft("Volumen von Zylindern berechnen"))
+    assert not trifft("Oberflächenberechnung von Prismen")
+
+
+def test_stammgleichheit_endungen_nicht_wortfamilien():
+    from karo_contract.huelle import _gleicher_stamm as g
+    assert g("prisma", "prismen") and g("zylinder", "zylindern")
+    assert g("volumenformel", "volumenformeln")
+    assert not g("quadrat", "quadrant")      # 't' vs 'nt': keine Endung
+    assert not g("zinsen", "zinseszins")
+    assert not g("pro", "prozent")
+    assert not g("100", "1000")
+    assert not g("gleichnamig", "ungleichnamig")

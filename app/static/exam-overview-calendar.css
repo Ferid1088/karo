@@ -9,7 +9,7 @@
 .exam-overview-section-head h2 { display: flex; align-items: center; gap: .6rem; margin: 0; font-size: 1.15rem; }
 .exam-overview-section-head h2 span, .exam-overview-written summary > span { padding: .1rem .5rem; border-radius: 8px; background: #e7e3fd; color: #4432bd; font-size: .8rem; }
 .exam-overview-section-head > a { display: inline-flex; align-items: center; min-height: 44px; color: #4432bd; font-size: .85rem; font-weight: 700; text-decoration: none; }
-.exam-overview-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+.exam-overview-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; align-items: start; }
 .exam-overview-card { min-width: 0; padding: 1rem; border: 1px solid #d5e0f2; border-radius: 18px; background: #fff; box-shadow: 0 3px 0 #dfe6f3; }
 .exam-overview-card-head { display: flex; gap: .7rem; justify-content: space-between; align-items: flex-start; }
 .exam-overview-title { min-width: 0; }
@@ -77,3 +77,39 @@
   .exam-overview-stats > div { min-width: 65px; padding: .3rem .4rem; }
   .exam-overview-written { padding: .65rem; }
 }
+
+/* Themenliste eines Plans: Knopf in der Zeile, Liste klappt darunter auf, ein Haken je Thema. */
+.exam-overview-card-head { align-items: center; }
+.exam-themen-drop { position: relative; flex: none; margin: 0 0 0 auto; }
+.exam-themen-drop > summary { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; padding: 0 .8rem; border: 1px solid #cbd8ed; border-radius: 10px; background: #fff; cursor: pointer; font-weight: 700; font-size: .85rem; color: #3558b8; white-space: nowrap; }
+.exam-themen-drop > summary small { color: #526687; font-weight: 400; }
+.exam-themen-drop[open] > summary { background: #eeebff; border-color: #8a78ed; }
+.exam-themen-liste { position: absolute; top: calc(100% + 4px); right: 0; z-index: 6; min-width: 320px; max-width: 80vw; list-style: none; margin: 0; padding: .4rem; border: 1px solid #d5e0f2; border-radius: 12px; background: #fff; box-shadow: 0 8px 20px rgba(32, 52, 93, .15); }
+.exam-themen-liste li { border-left: 5px solid #4a7fe0; border-radius: 8px; background: #f8faff; margin-top: .3rem; }
+.exam-themen-liste li:first-child { margin-top: 0; }
+.exam-themen-liste li.aus-blatt { border-left-color: #2fa86b; }
+.exam-themen-liste li.abgewaehlt { opacity: .55; }
+.exam-themen-liste form { display: flex; align-items: center; gap: .6rem; margin: 0; padding: 0 .6rem; min-height: 40px; }
+.exam-themen-liste label { display: flex; align-items: center; gap: .55rem; flex: 1; min-width: 0; margin: 0; cursor: pointer; }
+.exam-themen-liste input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: #5443d5; flex: none; }
+.exam-themen-liste .exam-thema-name { overflow-wrap: anywhere; }
+.exam-themen-liste small { color: #526687; white-space: nowrap; }
+@media (max-width: 620px) { .exam-overview-card-head { flex-wrap: wrap; } .exam-themen-drop { margin-left: 0; } }
+
+/* Pop-up „Neue Klassenarbeit“ */
+.exam-dialog { width: min(680px, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); padding: 1.1rem 1.3rem 1.3rem; border: 1px solid #d5e0f2; border-radius: 20px; background: #fff; color: #20345d; box-shadow: 0 20px 50px rgba(32, 52, 93, .3); overflow: auto; }
+.exam-dialog::backdrop { background: rgba(32, 52, 93, .45); }
+.exam-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.exam-dialog-head h2 { margin: 0; font-size: 1.4rem; display: flex; align-items: center; gap: .5rem; }
+.exam-dialog-close { width: 44px; height: 44px; margin: 0; padding: 0; border: 1px solid #d5e0f2; border-radius: 12px; background: #fff; color: #20345d; font-size: 1.5rem; line-height: 1; box-shadow: none; cursor: pointer; }
+.exam-picker { margin: 1rem 0 .5rem; padding: .7rem .8rem; border: 1px solid #d5e0f2; border-radius: 14px; }
+.exam-picker legend { padding: 0 .4rem; font-weight: 700; }
+.exam-picker legend small { font-weight: 400; color: #526687; }
+.exam-picker > input[type="search"] { width: 100%; min-height: 44px; margin: .2rem 0 .5rem; }
+.exam-picker-list { max-height: 190px; overflow: auto; margin-bottom: .7rem; border: 1px solid #e1e8f5; border-radius: 10px; background: #f8faff; }
+.exam-picker-list label { display: flex; align-items: center; gap: .6rem; min-height: 42px; margin: 0; padding: 0 .7rem; cursor: pointer; border-bottom: 1px solid #eef2fa; }
+.exam-picker-list label[hidden] { display: none; }
+.exam-picker-list input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: #5443d5; flex: none; }
+.exam-picker-list span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.exam-picker-list small { color: #526687; white-space: nowrap; }
+.exam-picker-leer { margin: .6rem .8rem; }

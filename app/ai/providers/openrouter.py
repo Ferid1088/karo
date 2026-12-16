@@ -36,7 +36,7 @@ class OpenRouterProvider:
     def __init__(self, timeout: float | None = None) -> None:
         ops = config.ops()
         self.base_url = (ops.ai_openrouter_base_url or _BASE_URL).rstrip("/")
-        self.model = ops.ai_openrouter_model
+        self.model = config.load_safe().ai_model
         self.poll_seconds = ops.ai_poll_seconds
         self.timeout_s = timeout if timeout is not None \
             else ops.ai_http_timeout_seconds
@@ -64,7 +64,7 @@ class OpenRouterProvider:
         if not modell:
             raise AISetupError(
                 "Kein Modell für OpenRouter konfiguriert "
-                "(ai_openrouter_model / KARO_AI_OPENROUTER_MODEL).")
+                "(ai_model in config.json).")
         messages = []
         if request.system_prompt:
             messages.append({"role": "system", "content": request.system_prompt})

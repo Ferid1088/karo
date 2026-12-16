@@ -48,6 +48,16 @@ def speicher_auswaehlen(kind: str = Form(...), root: str = Form(...),
         return JSONResponse({"error": "Dieser Ordner ist nicht verfügbar."}, status_code=400)
 
 
+@router.get("/metrics")
+def metriken():
+    """Prometheus-Textformat: nur Zahlen, keine Inhalte (siehe observability/metriken)."""
+    from fastapi.responses import PlainTextResponse
+
+    from ..observability import metriken as m
+    return PlainTextResponse(m.render(),
+                             media_type="text/plain; version=0.0.4; charset=utf-8")
+
+
 @router.get("/health")
 def health() -> JSONResponse:
     import os

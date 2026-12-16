@@ -153,7 +153,8 @@ def test_die_lektion_geht_als_lauf_an_den_anbieter(client, fake_llm,
 
     run_jobs(app_env, fake_llm)
 
-    auftraege = [p.get("title", "") for p in fake_llm.devin.created]
+    auftraege = [c["response_format"]["json_schema"]["name"]
+                for c in fake_llm.ai.completions]
     assert any("lektion_erzeugen" in t for t in auftraege), auftraege
 
 

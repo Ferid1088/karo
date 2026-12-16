@@ -10,10 +10,10 @@ from .test_app import einrichten
 
 def test_klartext_nennt_den_grund_statt_der_bildqualitaet():
     from app.routers.shared import klartext
-    ratenlimit = "Devin API POST /sessions: 429 Rate-Limit"
+    ratenlimit = "APIMaster API POST /chat/completions: 429 Rate-Limit"
     assert "Anfragen" in klartext(ratenlimit)
     assert "Foto" not in klartext(ratenlimit)
-    assert "Zugangsschlüssel" in klartext("DEVIN_API_KEY ist nicht gesetzt.")
+    assert "Zugangsschlüssel" in klartext("APIMaster_KEY ist nicht gesetzt.")
     assert "nicht mehr da" in klartext("Die Bilddatei abc.jpg fehlt.")
     assert "zu lange" in klartext("Der Aufruf hat zu lange gedauert und wurde abgebrochen.")
     # Unbekanntes bleibt wörtlich stehen, statt in eine Vermutung zu kippen.
@@ -43,7 +43,7 @@ def test_der_festgehaltene_grund_steht_bei_den_eltern(client, fake_llm,
     exam_effort.inhalte_anfordern(exam_id)
     with db.tx() as c:
         c.execute("UPDATE job SET state='fehler', last_error=? WHERE type='lektion_erzeugen'",
-                  ("Devin API POST /sessions: 429 Rate-Limit",))
+                  ("APIMaster API POST /chat/completions: 429 Rate-Limit",))
 
     seite = client.get("/eltern/lernfortschritt")
     assert seite.status_code == 200

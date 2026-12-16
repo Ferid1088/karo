@@ -33,13 +33,19 @@ def klassenarbeit(request: Request, monat: str = ""):
 
 @router.post("/klassenarbeit")
 def klassenarbeit_neu(request: Request, exam_date: str = Form(...),
-                      scan_id: str = Form(""), themen: str = Form(""), fach: str = Form("")):
+                      scan_id: str = Form(""), themen: str = Form(""), fach: str = Form(""),
+                      vorhandene: list[str] = Form([])):
+    # Ausgewählte vorhandene Themen und eingetippte/vom Blatt gelesene
+    # Themen ergeben zusammen die Prüfungsthemen.
+    typed = [z.strip() for z in themen.replace(",", "\n").splitlines() if z.strip()]
+    alle = "\n".join(dict.fromkeys(typed + [v.strip() for v in vorhandene if v.strip()]))
     try:
-        ergebnis = exam.create_exam(exam_date, scan_id, themen, fach)
+        ergebnis = exam.create_exam(exam_date, scan_id, alle, fach)
     except ExamError as exc:
         flash(request, str(exc), "warn")
         return measurement.render_klassenarbeit_neu(request, draft={
-            "exam_date": exam_date, "themen": themen, "fach": fach, "scan_id": scan_id})
+            "exam_date": exam_date, "themen": themen, "fach": fach, "scan_id": scan_id,
+            "vorhandene": list(vorhandene)})
     # Ohne geprüfte Aufgaben kann Karo weder einstufen noch üben. Der Auftrag
     # dafür entsteht schon hier: wer die Themen gleich beim Anlegen eintraegt,
     # wartete sonst bis zum ersten Oeffnen der Einstufung auf etwas, das nie
@@ -90,6 +96,16 @@ async def klassenarbeit_kalender(request: Request, exam_id: int):
     else:
         flash(request, "Dein Plan ist gespeichert. Karo verteilt deine Themen auf deine Lerntage.")
     return zurueck(f"/klassenarbeit/{exam_id}#exam-next-step")
+
+
+@router.post("/klassenarbeit/{exam_id}/thema/{topic_id}/lernplan")
+def pruefungsthema_lernplan(request: Request, exam_id: int, topic_id: int,
+                            aktiv: str = Form(""), weiter: str = Form("")):
+    """Haken am Prüfungsthema: zurück in den Lernplan (Haken) oder heraus."""
+    from ..services import learning_hub
+    learning_hub.exam_thema_lernplan(exam_id, topic_id, aktiv == "1")
+    ziel = weiter if weiter.startswith(f"/klassenarbeit") and "//" not in weiter else "/klassenarbeit"
+    return zurueck(ziel)
 
 
 @router.post("/klassenarbeit/{exam_id}/themen")

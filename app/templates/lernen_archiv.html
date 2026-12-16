@@ -1,0 +1,26 @@
+{% extends "learning_base.html" %}
+{% block title %}Archiv – {{ companion_name }}{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="/static/meine-themen.css?v={{ asset_version|default('0') }}">{% endblock %}
+{% block content %}
+<div class="topics-page">
+  <header class="topics-header">
+    <img src="/static/karo-owl-book.png" alt="" width="88" height="88">
+    <div class="topics-intro">
+      <h1>Archiv</h1>
+      <p>Hier liegen Themen, die du weggelegt hast. Hol sie zurück, wenn du sie wieder brauchst.</p>
+    </div>
+  </header>
+  <div class="topics-rows" role="list">
+    {% for t in themen %}
+    {% set zeilen_fach = 'archiv' %}
+    {% include '_themen_zeile.html' %}
+    {% else %}
+    <section class="topics-empty">
+      <img src="/static/karo-owl-book.png" alt="" width="100" height="100">
+      <h2>Das Archiv ist leer</h2>
+      <p>Archivierte Themen aus allen Fächern erscheinen hier.</p>
+    </section>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

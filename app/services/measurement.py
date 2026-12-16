@@ -103,6 +103,8 @@ def _exam_ansicht(e: dict) -> dict:
     from . import exam_calendar
     from .learning_hub import exam_topics
     e['topics'] = exam_topics(e['id'])
+    from .learning_hub import exam_topics_haken
+    e['themen_haken'] = exam_topics_haken(e['id'])
     e['materials'] = [m for r in db.q(
         "SELECT id FROM exam_material WHERE exam_id=? ORDER BY id DESC", e['id'])
                      if (m := exam_learning.status(r['id']))]
@@ -142,7 +144,8 @@ def _exam_ansicht(e: dict) -> dict:
     return e
 
 
-def render_klassenarbeit(request: Request, monat: str = ""):
+def render_klassenarbeit(request: Request, monat: str = "", entwurf: dict | None = None,
+                         neu_offen: bool = False):
     from .. import exam_plan
     from . import exam_calendar
     # Geloeschte Arbeiten stehen im Archiv unter "Erfolge".
@@ -151,7 +154,12 @@ def render_klassenarbeit(request: Request, monat: str = ""):
         "ORDER BY exam_date DESC LIMIT 20")]
     # Parent and child use the same isolated process. The setting controls
     # access, not a second legacy workflow with shared personal topics.
+    from . import learning_hub
+    auswahl = [{"label": t["label"], "fach": t["subject"], "datum": learning_hub._datum(t.get("created_at"))}
+               for t in sorted(learning_hub.personal_topics(),
+                               key=lambda t: t.get("created_at") or "", reverse=True)]
     return render(request, "klassenarbeit_kind.html", zeilen=zeilen,
+                  draft=entwurf or {}, neu_offen=neu_offen, themen_auswahl=auswahl,
                   adult_page=not config.load().klassenarbeit_kind,
                   scan=exam_plan.offene_scan(), counts=jobs.counts(),
                   kalender=exam_calendar.monat(monat),
@@ -169,7 +177,10 @@ def render_klassenarbeit_kalender(request: Request, monat: str = ""):
 
 
 def render_klassenarbeit_neu(request: Request, draft: dict | None = None):
-    """Beide Wege zu einer neuen Arbeit: selbst eintragen oder Blatt hochladen.
+    """Die Übersicht mit geöffnetem Pop-up „Neue Klassenarbeit“.
+
+    Beide Wege zu einer neuen Arbeit: Themen auswählen/eintragen und/oder
+    ein Blatt hochladen — auch kombiniert.
 
     Kommt der Aufruf vom Themenblatt-Upload (`?material={paket_id}`),
     stehen die dort bestätigten Prüfungsinhalte schon im Feld — als
@@ -210,9 +221,7 @@ def render_klassenarbeit_neu(request: Request, draft: dict | None = None):
                 entwurf["exam_date"] = auswahl["termin"]
     if manuell:
         entwurf["themen"] = "\n".join(dict.fromkeys(manuell))
-    return render(request, "klassenarbeit_neu.html",
-                  adult_page=not config.load().klassenarbeit_kind,
-                  scan=exam_plan.offene_scan(), draft=entwurf)
+    return render_klassenarbeit(request, "", entwurf=entwurf, neu_offen=True)
 
 
 def render_klassenarbeit_detail(request: Request, exam_id: int):

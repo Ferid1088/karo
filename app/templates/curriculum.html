@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Curriculum – Karo{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="/static/curriculum.css?v={{ asset_version|default('0') }}">{% endblock %}
+{% block mainclass %}curriculum-page{% endblock %}
+{% block content %}
+<header class="curriculum-hero">
+  <div>
+    <p class="eyebrow">Inhaltskatalog</p>
+    <h1>Curriculum</h1>
+    <p class="lead">Hier sehen Sie die Lernkonzepte, die Karo lokal kennt und Ihrem Kind anbieten kann.</p>
+  </div>
+  <div class="curriculum-connection {{ 'is-on' if curriculum_configured else 'is-off' }}" role="status">
+    <span class="connection-dot" aria-hidden="true"></span>
+    <span><strong>{{ 'Lehrplan-Dienst eingerichtet' if curriculum_configured else 'Lehrplan-Dienst nicht eingerichtet' }}</strong>
+      <small>{{ curriculum_url if curriculum_configured else 'Der lokale Katalog bleibt verfügbar.' }}</small></span>
+  </div>
+</header>
+
+<section class="curriculum-stats" aria-label="Curriculum-Übersicht">
+  <div class="curriculum-stat"><strong>{{ curriculum.total }}</strong><span>Konzepte insgesamt</span></div>
+  <div class="curriculum-stat"><strong>{{ curriculum.ready }}</strong><span>freigegeben</span></div>
+  <div class="curriculum-stat"><strong>{{ curriculum.external }}</strong><span>vom Dienst importiert</span></div>
+  <div class="curriculum-stat"><strong>{{ curriculum.local }}</strong><span>lokal gepflegt</span></div>
+</section>
+
+{% if curriculum.items %}
+<section class="curriculum-card" aria-labelledby="curriculum-list-title">
+  <div class="curriculum-card-head">
+    <div><h2 id="curriculum-list-title">Konzepte</h2><p>Die Inhalte sind nach Fach und Thema geordnet.</p></div>
+    <label class="curriculum-filter">Suchen
+      <input type="search" data-curriculum-filter placeholder="Thema oder Konzept" autocomplete="off">
+    </label>
+  </div>
+  <div class="curriculum-table-wrap">
+    <table class="curriculum-table">
+      <thead><tr><th scope="col">Fach</th><th scope="col">Thema</th><th scope="col">Konzept</th><th scope="col">Inhalt</th><th scope="col">Quelle</th></tr></thead>
+      <tbody>
+      {% for item in curriculum.items %}
+      <tr data-curriculum-row data-search="{{ (item.fach ~ ' ' ~ item.thema_key ~ ' ' ~ item.label ~ ' ' ~ item.service)|lower }}">
+        <td><span class="subject-pill">{{ item.fach }}</span></td>
+        <td><strong>{{ item.label }}</strong><small>{{ item.thema_key }}</small></td>
+        <td><code>{{ item.konzept_key }}</code>{% if item.concept_version %}<small>Version {{ item.concept_version }}</small>{% endif %}</td>
+        <td><span class="status-pill {{ 'ready' if item.status == 'bereit' else 'pending' }}">{{ item.status }}</span><small>{{ item.fehlertypen }} Fehlertyp{{ 'en' if item.fehlertypen != 1 }} · {{ item.aufgaben }} Aufgabe{{ 'n' if item.aufgaben != 1 }}</small></td>
+        <td><span class="source-label">{{ item.service }}</span>{% if item.imported_at %}<small>{{ item.imported_at[:10] }}</small>{% endif %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="curriculum-empty" data-curriculum-empty hidden>Keine passenden Konzepte gefunden.</p>
+</section>
+{% else %}
+<section class="curriculum-empty-state" aria-labelledby="empty-title">
+  <div class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4.5h10a4 4 0 0 1 4 4v11H9a4 4 0 0 0-4 0z"/><path d="M5 4.5v15M9 8h6M9 12h6"/></svg></div>
+  <h2 id="empty-title">Noch keine Curriculum-Konzepte</h2>
+  <p>Wenn der Lehrplan-Dienst eingerichtet ist, werden neue Inhalte nach ihrer Prüfung hier sichtbar.</p>
+  <a class="btn ghost" href="/setup">Verbindung in Einstellungen prüfen</a>
+</section>
+{% endif %}
+<script>
+(function () {
+  var input = document.querySelector('[data-curriculum-filter]');
+  var rows = Array.prototype.slice.call(document.querySelectorAll('[data-curriculum-row]'));
+  var empty = document.querySelector('[data-curriculum-empty]');
+  if (!input) return;
+  input.addEventListener('input', function () {
+    var needle = input.value.trim().toLowerCase();
+    var visible = 0;
+    rows.forEach(function (row) {
+      var show = !needle || row.dataset.search.indexOf(needle) !== -1;
+      row.hidden = !show;
+      if (show) visible += 1;
+    });
+    if (empty) empty.hidden = visible !== 0;
+  });
+})();
+</script>
+{% endblock %}

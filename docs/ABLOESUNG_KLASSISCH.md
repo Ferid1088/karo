@@ -35,7 +35,7 @@ und kein Nebenbei.
   Konfigurations-Zentralisierung, gleicher Wert, kein Verhalten geändert.
 - `teaching.py`, `quizzes.py` (2026): Anbieterwechsel — `ClaudeClient`
   (`app.llm`) wurde durch die providerneutrale Fassade `AIClient`
-  (`app.ai`) ersetzt; einziger externer Anbieter ist jetzt Devin
+  (`app.ai`) ersetzt; einziger externer Anbieter ist jetzt APIMaster
   (asynchron per Session). Aufrufstruktur, Schemata und Prüflogik
   unverändert.
 

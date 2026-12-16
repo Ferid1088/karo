@@ -227,6 +227,9 @@ def _log_finish(call_id, rohtext, ok, fehler, tin, tout, kosten, ms) -> None:
                       tokens_out=?, cost_usd=?, duration_ms=?
                 WHERE id=?""",
             (redact(rohtext or ""), int(ok), fehler, tin, tout, kosten, ms, call_id))
+    # Beobachtung (Langfuse): nach dem Schreiben, mit denselben geschwärzten Daten.
+    from ..observability import langfuse
+    langfuse.melden(call_id)
 
 
 __all__ = [

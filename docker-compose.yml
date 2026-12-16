@@ -46,8 +46,10 @@ services:
       # Der externe KI-Anbieter (welcher: "ai_provider" in config.json).
       # Der Schlüssel des aktiven Anbieters kommt aus der .env neben
       # dieser Datei — er wird nie in /data/config.json gespeichert.
-      - DEVIN_API_KEY=${DEVIN_API_KEY:-}
-      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      - APIMaster_KEY=${APIMaster_KEY:-}
+      # Optional: Beobachtung der KI-Aufrufe in Langfuse (leer = aus).
+      - LANGFUSE_PUBLIC_KEY=${LANGFUSE_PUBLIC_KEY:-}
+      - LANGFUSE_SECRET_KEY=${LANGFUSE_SECRET_KEY:-}
 
     # Die App schreibt eine JSON-Zeile pro Logeintrag nach stdout, der
     # Docker-Treiber sammelt sie. Ohne Grenze wuerde ein Dauerfehler

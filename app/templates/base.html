@@ -78,7 +78,7 @@
   <nav class="simple-nav" aria-label="Hauptnavigation">
     {% if adult_page %}
     <a href="/eltern" {{ 'aria-current=page' if path == '/eltern' }}>Übersicht</a>
-    <a href="/themen" {{ 'aria-current=page' if path.startswith(('/themen', '/wissen', '/vorbereitung', '/recherche')) }}>Vorbereitung</a>
+    <a href="/themen" {{ 'aria-current=page' if path.startswith(('/themen', '/wissen', '/vorbereitung', '/recherche', '/eltern/curriculum')) }}>Vorbereitung</a>
     <a href="/messung/fortschritt" {{ 'aria-current=page' if path.startswith(('/messung', '/klassenarbeit')) }}>Lernstand</a>
     <a href="/setup" {{ 'aria-current=page' if path.startswith('/setup') }}>Einstellungen</a>
     {% else %}
@@ -104,6 +104,14 @@
       <button type="button" data-modus="dunkel" aria-pressed="false" aria-label="Dunkel" title="Dunkel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.2A8 8 0 0 1 9.8 4a8 8 0 1 0 10.2 10.2Z"/></svg></button>
     </div>{% endif %}
     {% if theme_picker|default(None) %}{% include '_theme_picker.html' %}{% endif %}
+    {# Sprache der Oberflaeche: das aktive Kuerzel ist hell hinterlegt. Echte
+       Links statt Knoepfen — funktioniert ohne JavaScript. #}
+    {% set sprache_jetzt = request.cookies.get('karo_lang', 'de') %}
+    {% set sprache_ziel = (request.url.path ~ ('?' ~ request.url.query if request.url.query else ''))|urlencode %}
+    <div class="sprach-schalter" role="group" aria-label="Language / Sprache">
+      <a href="/sprache/en?ziel={{ sprache_ziel }}" lang="en" hreflang="en" {{ 'aria-current=true' if sprache_jetzt == 'en' }}>EN</a>
+      <a href="/sprache/de?ziel={{ sprache_ziel }}" lang="de" hreflang="de" {{ 'aria-current=true' if sprache_jetzt != 'en' }}>DE</a>
+    </div>
     {% if not adult_page and request.session.get("auth") %}<a class="kopf-post{{ ' hat-neue' if post_neu_anzahl }}" href="/post" aria-label="Post von zu Hause{{ ', ' ~ post_neu_anzahl ~ ' neu' if post_neu_anzahl }}" title="Post von zu Hause"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="m4 7.5 8 6 8-6"/></svg>{% if post_neu_anzahl %}<span class="kopf-post-zahl">{{ post_neu_anzahl }}</span>{% endif %}</a>{% endif %}
     <a class="kopf-hilfe" href="/hilfe" title="{{ 'Hilfe & Anleitung' if adult_page else 'Brauchst du Hilfe?' }}" aria-label="{{ 'Hilfe & Anleitung' if adult_page else 'Brauchst du Hilfe?' }}">?</a>
     {% if request.session.get('auth') %}<form method="post" action="/logout" class="kopf-abmelden" data-logout>{{ csrf_input() }}<button type="submit" class="linklike">Abmelden</button></form>{% endif %}

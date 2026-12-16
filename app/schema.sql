@@ -91,6 +91,19 @@ CREATE TABLE IF NOT EXISTS topic (
 );
 CREATE INDEX IF NOT EXISTS idx_topic_state ON topic(state, sort);
 
+-- Unterthemen eines Lernthemas: von Karo vorgeschlagen oder selbst eingetragen.
+-- `aktiv`=0: per Haken abgewählt, bleibt sichtbar.
+CREATE TABLE IF NOT EXISTS topic_part (
+    id         INTEGER PRIMARY KEY,
+    topic_id   INTEGER NOT NULL REFERENCES topic(id),
+    label      TEXT NOT NULL,
+    position   INTEGER NOT NULL DEFAULT 0,
+    aktiv      INTEGER NOT NULL DEFAULT 1,
+    quelle     TEXT NOT NULL DEFAULT 'karo',      -- karo | kind
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_topic_part_topic ON topic_part(topic_id, position);
+
 -- Berechnete Flagge je Thema. Nur aus answer_log abgeleitet.
 CREATE TABLE IF NOT EXISTS topic_flag (
     topic_id       INTEGER PRIMARY KEY REFERENCES topic(id),

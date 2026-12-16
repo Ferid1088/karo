@@ -94,11 +94,11 @@ Karo ist anbieter-unabhängig: Domain-Code kennt nur `AIClient`
 
 | `ai_provider` | Adapter | Secret-Env | Art |
 |---|---|---|---|
-| `"devin"` (Default) | `app/ai/providers/devin.py` | `DEVIN_API_KEY` | asynchron: `POST /v1/sessions` → pollen → `structured_output` |
+| `"apimaster"` (Default) | `app/ai/providers/apimaster.py` | `APIMaster_KEY` | synchron: `POST /chat/completions` |
 | `"openrouter"` | `app/ai/providers/openrouter.py` | `OPENROUTER_API_KEY` | synchron: `POST /chat/completions` |
 
-Ein Wechsel ist eine reine Konfigurationsänderung (`ai_provider` +
-die Env-Variable des neuen Anbieters + ggf. `ai_openrouter_model`) —
+**Modellwechsel:** `ai_model` in `config.json` (Standard `glm-5.3-flash`) — eine Zeile, kein Code. Ein Anbieterwechsel ist eine reine Konfigurationsänderung (`ai_provider` +
+die Env-Variable des neuen Anbieters) —
 kein Code-Diff nötig. Neuer Anbieter? Eine Zeile in `PROVIDERS` und
 eine Adapter-Datei unter `app/ai/providers/`, die `start()`/`poll()`
 implementiert.
@@ -109,10 +109,11 @@ implementiert.
 | `ai_max_run_seconds` | int | 7 200 | `KARO_AI_MAX_RUN_SECONDS` | Höchstalter eines Laufs; danach gilt er als gescheitert. | Adapter |
 | `ai_http_timeout_seconds` | float | 60 | `KARO_AI_HTTP_TIMEOUT_SECONDS` | HTTP-Deckel pro API-Anfrage (Anlegen, Pollen, Nudge). | `app/ai/http.py` |
 | `ai_max_restarts` | int | 1 | `KARO_AI_MAX_RESTARTS` | Neustarts abgelaufener/gescheiterter Läufe je Auftrag. | Adapter |
-| `ai_devin_base_url` | str | leer → Adapter-Default | `KARO_AI_DEVIN_BASE_URL` | Basis-URL des Devin-API-Adapters (Override). | `app/ai/providers/devin.py` |
-| `ai_devin_max_acu` | int | 0 | `KARO_AI_DEVIN_MAX_ACU` | ACU-Obergrenze pro Session (0 = ohne Limit anlegen). | dto. |
+| `ai_apimaster_base_url` | str | leer → Adapter-Default | `KARO_AI_APIMASTER_BASE_URL` | Basis-URL des APIMaster-Adapters (Override). | `app/ai/providers/apimaster.py` |
+| `topic_teile_auto` | bool | true | `KARO_TOPIC_TEILE_AUTO` | Unterthemen eines neuen Lernthemas im Hintergrund erzeugen lassen (ein kleiner Modellaufruf je Thema). | `app/services/learning_hub.py` |
+| `langfuse_host` | str | `https://cloud.langfuse.com` | `KARO_LANGFUSE_HOST` | Ziel der KI-Beobachtung (EU; US: `https://us.cloud.langfuse.com`). Aktiv nur, wenn `LANGFUSE_PUBLIC_KEY` und `LANGFUSE_SECRET_KEY` gesetzt sind. | `app/observability/langfuse.py` |
+| `langfuse_inhalte` | bool | true | `KARO_LANGFUSE_INHALTE` | Geschwärzte Prompts und Antworten mitsenden; `false` = nur Zweck, Modell, Dauer, Tokens, Kosten, Fehler. | `app/observability/langfuse.py` |
 | `ai_openrouter_base_url` | str | leer → Adapter-Default | `KARO_AI_OPENROUTER_BASE_URL` | Basis-URL des OpenRouter-Adapters (Override). | `app/ai/providers/openrouter.py` |
-| `ai_openrouter_model` | str | leer | `KARO_AI_OPENROUTER_MODEL` | Modellname für OpenRouter — Pflicht, wenn der Anbieter gewählt ist. | dto. |
 | `llm_default_max_tokens` | int | 8 192 | `KARO_LLM_DEFAULT_MAX_TOKENS` | Standard-Antwortbudget, wenn kein Aufruf ein anderes nennt. | `app/ai/client.py` |
 | `llm_fach_max_tokens` | int | 64 | `KARO_LLM_FACH_MAX_TOKENS` | Fachklassifikation: kurzer Aufruf, kurzes Budget. | `app/faecher.py` |
 | `llm_lektion_max_tokens` | int | 32 000 | `KARO_LLM_LEKTION_MAX_TOKENS` | Token-Budget für eine komplette Lernreihe. | `app/adaptiv/erzeugung.py` |
@@ -259,7 +260,7 @@ Diese Literale sind Domänenlogik, kein Betriebsparameter — sie bleiben im Cod
   `NOTEBOOKLM_HOME`, `KARO_GIT_SHA`): Umgebungs-/Deployment-Größen, siehe
   `docs/ENVIRONMENT_VARIABLES.md`.
 - **KI-Anbieter**: Wahl in `Config.ai_provider`; der Schlüssel lebt in
-  der Umgebungsvariable, die der Adapter benennt (`DEVIN_API_KEY`,
+  der Umgebungsvariable, die der Adapter benennt (`APIMaster_KEY`,
   `OPENROUTER_API_KEY`), nicht in `config.json`.
 - **Adaptive Lernparameter** (`adaptiv_*` in `Config`): Produkteinstellungen der
   Familie, nicht Betrieb — bleiben auf der Einstellungsseite.

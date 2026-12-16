@@ -5,9 +5,3 @@
   {% for review in reviews %}<p><a href="/quiz/{{ review.id }}">{{ review.thema_label }} – Jetzt prüfen →</a></p>{% endfor %}
 </section>
 {% endif %}
-{% if cfg.schulblaetter_kind %}
-<section class="card">
-  <h2>Schulblätter</h2>
-  <a href="/wissen?fach={{ aktives_fach }}">Deine Schulblätter in {{ aktives_fach|fachname }} ansehen oder ein Blatt hinzufügen →</a>
-</section>
-{% endif %}

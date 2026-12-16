@@ -53,6 +53,8 @@ _KLARTEXT = (
     ("fehlt", "Die hochgeladene Datei ist nicht mehr da. Bitte laden Sie sie erneut hoch."),
     ("api_key", "Der Zugangsschlüssel des KI-Anbieters ist nicht gesetzt oder "
                 "wird abgelehnt. Bitte unter Einstellungen prüfen."),
+    ("apimaster_key", "Der Zugangsschlüssel des KI-Anbieters ist nicht gesetzt oder "
+                      "wird abgelehnt. Bitte unter Einstellungen prüfen."),
     ("401", "Der Zugangsschlüssel des KI-Anbieters wird abgelehnt. Bitte unter "
             "Einstellungen prüfen."),
     ("403", "Der Zugangsschlüssel des KI-Anbieters wird abgelehnt. Bitte unter "
@@ -86,7 +88,7 @@ templates.env.filters["klartext"] = klartext
 try:
     ASSET_VERSION = str(max(
         (BASE / "static" / name).stat().st_mtime_ns
-        for name in ("karo.css", "simple.css", "simple.js", "drafts.js", "setup.js", "storage.js", "areas.css", "themes.js", "themes.css", "theme-picker.js", "begleiter.js", "meine-welt.css", "meine-welt.js", "lernzeit.js", "fonts.css")
+        for name in ("karo.css", "simple.css", "simple.js", "drafts.js", "setup.js", "storage.js", "areas.css", "themes.js", "themes.css", "theme-picker.js", "begleiter.js", "meine-welt.css", "meine-welt.js", "lernzeit.js", "fonts.css", "meine-themen.css", "exam-overview-calendar.css")
     ))
 except OSError:
     ASSET_VERSION = "0"
@@ -147,7 +149,7 @@ def render(request: Request, name: str, status_code: int = 200,
         "faecher": [(key, _faecher.NAMEN[key]) for key in _faecher.FAECHER],
         # Die Faecher-Reiter im Lernbereich: ein Reiter pro gepflegtem Fach.
         "faecher_reiter": [("/lernen/" + key, _faecher.NAMEN[key])
-                           for key in _faecher.FAECHER],
+                           for key in _faecher.FAECHER] + [("/lernen/archiv", "Archiv")],
         "aktives_fach": aktives_fach(request),
         "ai_name": _ai_display_name(cfg),
     }

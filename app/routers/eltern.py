@@ -11,7 +11,9 @@ from pathlib import Path
 from fastapi import APIRouter, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, FileResponse
 
-from .. import db, jobs
+from .. import config, db, jobs
+from ..adaptiv import curriculum_dienst
+from ..adaptiv import store as adaptiv_store
 from ..services import measurement, preparation
 from .shared import render, flash, zurueck
 
@@ -74,6 +76,20 @@ def wissen_detail(request: Request, doc_id: int):
 @router.get("/themen", response_class=HTMLResponse)
 def themen(request: Request):
     return preparation.render_themen(request)
+
+
+@router.get("/eltern/curriculum", response_class=HTMLResponse)
+def curriculum(request: Request):
+    """Show the locally stored Curriculum catalog to parents."""
+    cfg = config.load_safe()
+    url, _ = curriculum_dienst.settings(cfg)
+    return render(
+        request,
+        "curriculum.html",
+        curriculum=adaptiv_store.curriculum_uebersicht(),
+        curriculum_configured=curriculum_dienst.configured(cfg),
+        curriculum_url=url,
+    )
 
 
 @router.post("/themen/entscheiden")

@@ -50,11 +50,14 @@ def create_topic(label: str, subject: str, grade: int | None = None,
     faecher.pruefe(label, subject, modell=modell)
     key = hashlib.sha256(f'{subject.casefold()}:{grade}:{label.casefold()}'.encode()).hexdigest()[:16]
     with db.tx() as c:
-        return c.execute('''INSERT INTO topic
+        topic_id = c.execute('''INSERT INTO topic
             (subject,code,label,state,sort,created_at,learning_visible,grade)
             VALUES(?,?,?,'aktiv',500,?,?,?)''',
             (subject, ('LEARN.' if personal else f'EXAM.{exam_id}.') + key + '.' + uuid.uuid4().hex[:8], label,
              db.now(), int(personal), grade)).lastrowid
+    if personal:
+        teile_anfordern(topic_id)
+    return topic_id
 
 
 def link_exam(exam_id: int, names: list[str], subject: str) -> list[str]:
@@ -71,7 +74,7 @@ def link_exam(exam_id: int, names: list[str], subject: str) -> list[str]:
             abgewiesen.append(name)
             continue
         with db.tx() as c:
-            c.execute('INSERT OR IGNORE INTO exam_topic VALUES(?,?,?)',
+            c.execute('INSERT OR IGNORE INTO exam_topic (exam_id, topic_id, position) VALUES(?,?,?)',
                       (exam_id, topic_id, position))
         position += 1
     return abgewiesen
@@ -139,19 +142,90 @@ def decorate(rows: list[dict]) -> list[dict]:
     return rows
 
 
-def personal_topics(fach: str | None = None) -> list[dict]:
-    """Eigene Themen — nur gepflegte Fächer, mit ``fach`` nur dieses einen."""
+def personal_topics(fach: str | None = None, lernweg_only: bool = False) -> list[dict]:
+    """Eigene Themen — nur gepflegte Fächer, mit ``fach`` nur dieses einen.
+
+    ``lernweg_only`` lässt Themen weg, die das Kind per Haken aus dem Lernweg
+    genommen hat: sie bleiben in der Liste, erscheinen aber nicht unter
+    „Heute“ und nicht als nächster Schritt.
+    """
     erlaubt = (faecher.pflicht(fach),) if fach else faecher.FAECHER
     return decorate([t for t in topics.liste(topics.AKTIV)
                      if t['subject'] in erlaubt
                      and t.get('learning_visible', 1) and not t.get('deleted_at')
-                     and not t.get('purged_at') and not t.get('learned_at')])
+                     and not t.get('purged_at') and not t.get('learned_at')
+                     and not (lernweg_only and t.get('journey_hidden'))])
 
 
-def exam_topics(exam_id: int) -> list[dict]:
-    ids = [r['topic_id'] for r in db.q('SELECT topic_id FROM exam_topic WHERE exam_id=? ORDER BY position', exam_id)]
-    return decorate([t for tid in ids if (t := topics.get(tid)) and t['state'] == topics.AKTIV
-                     and not t.get('deleted_at') and not t.get('purged_at')])
+def thema_lernweg(topic_id: int, sichtbar: bool) -> None:
+    """Haken links in der Zeile: Thema im Lernweg zeigen oder ausblenden."""
+    with db.tx() as c:
+        c.execute("UPDATE topic SET journey_hidden=? WHERE id=?",
+                  (0 if sichtbar else 1, _personal_id(topic_id)))
+
+
+def _datum(iso: str | None) -> str:
+    try:
+        return f"{iso[8:10]}.{iso[5:7]}.{iso[0:4]}"
+    except (TypeError, IndexError):
+        return ""
+
+
+def herkunft(rows: list[dict]) -> list[dict]:
+    """Herkunft je Thema für die Zeilenansicht.
+
+    ``aus_blatt`` (grün): Karo hat das Thema aus hochgeladenen Blättern oder
+    Fotos gelesen. Sonst (blau) hat das Kind es selbst eingetragen.
+    ``quellen``: die Blätter dahinter, jeweils mit Verweis auf ihre Seite.
+    """
+    ids = [t['id'] for t in rows]
+    docs: dict[int, dict[int, str]] = {i: {} for i in ids}
+    if ids:
+        marks = ",".join("?" * len(ids))
+        for r in db.q(f"""SELECT DISTINCT k.topic_id AS tid, d.id AS did, d.source_name AS name
+                          FROM kb_chunk k JOIN document d ON d.id = k.document_id
+                          WHERE k.topic_id IN ({marks})""", *ids):
+            docs[r['tid']][r['did']] = r['name']
+        for r in db.q(f"""SELECT t.id AS tid, d.id AS did, d.source_name AS name
+                          FROM topic t JOIN document d ON d.id = t.quelle_doc
+                          WHERE t.id IN ({marks})""", *ids):
+            docs[r['tid']].setdefault(r['did'], r['name'])
+    for t in rows:
+        t['quellen'] = [{'id': i, 'name': n} for i, n in docs[t['id']].items()]
+        t['aus_blatt'] = bool(t['quellen'])
+        t['hinzugefuegt'] = _datum(t.get('created_at'))
+    return rows
+
+
+def exam_topics(exam_id: int, alle: bool = False) -> list[dict]:
+    """Prüfungsthemen einer Arbeit — nur die, die im Lernplan sind.
+
+    Alles, was Lernschritte, Kalender, Aufwand und Einstufung berechnet,
+    ruft diese Funktion; ein per Haken abgewähltes Thema fällt dort überall
+    zugleich weg. ``alle=True`` liefert auch die abgewählten (für die Liste
+    mit den Haken), jeweils mit ``lernplan_aktiv``.
+    """
+    rows = db.q('SELECT topic_id, lernplan_aktiv FROM exam_topic WHERE exam_id=? ORDER BY position', exam_id)
+    aktiv = {r['topic_id']: bool(r['lernplan_aktiv']) for r in rows}
+    out = decorate([t for r in rows if (t := topics.get(r['topic_id'])) and t['state'] == topics.AKTIV
+                    and not t.get('deleted_at') and not t.get('purged_at')
+                    and (alle or aktiv[r['topic_id']])])
+    for t in out:
+        t['lernplan_aktiv'] = aktiv[t['id']]
+    return out
+
+
+def exam_topics_haken(exam_id: int) -> list[dict]:
+    """Alle Themen der Arbeit für die Auswahlliste, zuletzt hinzugefügte zuerst."""
+    return herkunft(sorted(exam_topics(exam_id, alle=True),
+                           key=lambda t: t.get('created_at') or '', reverse=True))
+
+
+def exam_thema_lernplan(exam_id: int, topic_id: int, aktiv: bool) -> None:
+    """Haken am Prüfungsthema: im Lernplan lassen oder daraus nehmen."""
+    with db.tx() as c:
+        c.execute("UPDATE exam_topic SET lernplan_aktiv=? WHERE exam_id=? AND topic_id=?",
+                  (1 if aktiv else 0, exam_id, topic_id))
 
 
 def topic_in_scope(topic_id: int, exam_id: int | None = None) -> dict | None:
@@ -313,3 +387,105 @@ def arbeit_entfernen(exam_id: int) -> None:
     with db.tx() as c:
         c.execute("UPDATE exam SET purged_at=?, deleted_at=COALESCE(deleted_at, ?) WHERE id=?",
                   (db.now(), db.now(), exam_id))
+
+
+# --- Unterthemen eines Lernthemas -------------------------------------------
+
+TEILE_SCHEMA = {
+    "type": "object",
+    "properties": {"teile": {"type": "array", "maxItems": 8,
+                             "items": {"type": "object",
+                                       "properties": {"titel": {"type": "string"}},
+                                       "required": ["titel"]}}},
+    "required": ["teile"],
+}
+
+
+def teile_anhaengen(rows: list[dict]) -> list[dict]:
+    """Hängt jedem Thema seine Unterthemen an (``teile``, ``teile_aktiv``)."""
+    ids = [t['id'] for t in rows]
+    teile: dict[int, list[dict]] = {i: [] for i in ids}
+    if ids:
+        marks = ",".join("?" * len(ids))
+        for r in db.q(f"SELECT * FROM topic_part WHERE topic_id IN ({marks}) "
+                      "ORDER BY position, id", *ids):
+            teile[r['topic_id']].append(dict(r))
+    for t in rows:
+        t['teile'] = teile[t['id']]
+        t['teile_aktiv'] = sum(1 for x in t['teile'] if x['aktiv'])
+    return rows
+
+
+def teile_vorschlagen(topic_id: int) -> int:
+    """Karo zerlegt ein Thema in Unterthemen. Gibt die Anzahl neuer Teile zurück.
+
+    Wirft `AIError`, wenn das Modell nicht antwortet; vorhandene Teile bleiben.
+    """
+    from .. import config, pii, prompts
+    from ..ai.client import AIClient
+    topic = topics.get(_personal_id(topic_id))
+    cfg = config.load_safe()
+    antwort = AIClient.from_config(cfg).complete(
+        purpose="thema_teile", schema=TEILE_SCHEMA, system=prompts.SYSTEM,
+        prompt=("Ein Schulkind (Klasse " f"{cfg.learner_grade}) lernt das Thema "
+                f"„{pii.scrub(topic['label'], cfg.learner_name)[:200]}“ im Fach "
+                f"{faecher.NAMEN.get(topic['subject'], topic['subject'])}.\n"
+                "Zerlege es in 3 bis 6 Unterthemen, die man einzeln lernen kann, "
+                "in sinnvoller Lernreihenfolge. Kurze Stichworte in der Sprache "
+                "des Themas, keine ganzen Sätze. Nur Unterthemen, die wirklich "
+                "zu diesem Thema gehören — erfinde nichts dazu."))
+    vorhanden = {x['label'].casefold() for x in db.q(
+        "SELECT label FROM topic_part WHERE topic_id=?", topic['id'])}
+    neu = []
+    for e in (antwort.data or {}).get('teile') or []:
+        name = " ".join(str(e.get('titel') or '').split())[:120]
+        if name and name.casefold() not in vorhanden:
+            vorhanden.add(name.casefold())
+            neu.append(name)
+    start = (db.q1("SELECT COALESCE(MAX(position), -1) + 1 AS p FROM topic_part WHERE topic_id=?",
+                   topic['id']) or {'p': 0})['p']
+    with db.tx() as c:
+        for i, name in enumerate(neu):
+            c.execute("INSERT INTO topic_part (topic_id, label, position, quelle, created_at) "
+                      "VALUES (?,?,?,?,?)", (topic['id'], name, start + i, 'karo', db.now()))
+    return len(neu)
+
+
+def teile_anfordern(topic_id: int) -> None:
+    """Unterthemen im Hintergrund erzeugen lassen — das Anlegen bleibt schnell."""
+    from .. import config, jobs
+    if config.ops().topic_teile_auto and config.load_safe().has_credentials:
+        jobs.enqueue('thema_teile', {'topic_id': topic_id}, dedup_key=f'teile:{topic_id}')
+
+
+def teile_nachholen(rows: list[dict], limit: int = 3) -> None:
+    """Älteren Themen ohne Unterthemen einmalig welche erzeugen lassen."""
+    offen = [t for t in rows if not t.get('teile') and not t.get('teile_versucht_at')]
+    for t in offen[:limit]:
+        teile_anfordern(t['id'])
+
+
+def teil_aktiv(topic_id: int, part_id: int, aktiv: bool) -> None:
+    with db.tx() as c:
+        c.execute("UPDATE topic_part SET aktiv=? WHERE id=? AND topic_id=?",
+                  (1 if aktiv else 0, part_id, _personal_id(topic_id)))
+
+
+def _job_thema_teile(payload: dict) -> None:
+    """Einmal versuchen; scheitert das Modell, bleibt das Thema ohne Unterthemen."""
+    import logging
+    topic_id = int(payload['topic_id'])
+    with db.tx() as c:
+        c.execute("UPDATE topic SET teile_versucht_at=? WHERE id=?", (db.now(), topic_id))
+    try:
+        teile_vorschlagen(topic_id)
+    except Exception:  # noqa: BLE001 - Unterthemen sind nur ein Zusatz
+        logging.getLogger("karo.teile").info("Unterthemen nicht erzeugt", exc_info=True)
+
+
+def _registrieren() -> None:
+    from .. import jobs
+    jobs.handler('thema_teile')(_job_thema_teile)
+
+
+_registrieren()

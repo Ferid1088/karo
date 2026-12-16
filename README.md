@@ -80,14 +80,14 @@ an den Hersteller.
 ## Zugang: der API-Schlüssel des KI-Anbieters
 
 Der KI-Anbieter ist eine Konfigurationsentscheidung: `ai_provider` in
-`config.json` wählt den Adapter (`"devin"` Standard, `"openrouter"` als
+`config.json` wählt den Adapter (und mit `ai_model` das Modell — ein Modellwechsel ist nur diese Zeile) (`"apimaster"` Standard, `"openrouter"` als
 Alternative — siehe `docs/CONFIG.md`). Der Schlüssel des jeweils aktiven
 Anbieters kommt **ausschließlich aus der Umgebung**, nie aus der
 Konfigurationsdatei:
 
 ```bash
 # .env neben der docker-compose.yml
-DEVIN_API_KEY=…
+APIMaster_KEY=…
 # bzw. OPENROUTER_API_KEY=… bei ai_provider="openrouter"
 ```
 
@@ -196,7 +196,7 @@ make publish
 ## Einrichtung beim ersten Start
 
 **Schritt 1 — Zugang.** Karo zeigt, ob der Schlüssel des gewählten
-Anbieters gesetzt ist (z. B. `DEVIN_API_KEY`), und prüft die Verbindung
+Anbieters gesetzt ist (z. B. `APIMaster_KEY`), und prüft die Verbindung
 auf Wunsch mit einer echten Anfrage. Der Schlüssel wird nicht in der
 Oberfläche eingetippt und nicht in `config.json` gespeichert — geändert
 wird er in der Umgebung (`.env`), danach Neustart. Dazu Vorname und
@@ -464,7 +464,7 @@ app/
     runs.py       ai_run — persistierte Lauf-Kennungen
     client.py     AIClient — die einzige Naht zum Modell, mit Audit
     providers/    Adapter — alles API-spezifische lebt nur hier
-      devin.py        asynchron per Session (Standard)
+      apimaster.py    synchron per Chat-Completions (Standard)
       openrouter.py   synchron per Chat-Completions
   config.py       Zugangsdaten und Einstellungen, atomar in /data/config.json
   prompts.py      Prompts und Antwortschemata

@@ -5,11 +5,9 @@ Datenverzeichnis. Damit ist der komplette Weg prüfbar — Einrichtung,
 Wissensbasis, Themenvorschlag, Prüfung, Lernzyklus mit Gegenprüfung — ohne
 Netz und ohne Kosten.
 
-`FakeAI` bildet die HTTP-Ebene beider Adapter nach (`app.ai.providers.*`
-→ `api_request`): Devin bekommt Sessions, die beim zweiten `GET`
-`finished` sind — die Suite übt den echten Lebenszyklus anlegen → parken
-→ abholen. OpenRouter antwortet synchron mit einer Completion, deren
-Inhalt dieselbe schema-gesteuerte Fake-Antwort ist. Welcher Provider
+`FakeAI` bildet die HTTP-Ebene der Adapter nach (`app.ai.providers.*`
+→ `api_request`): APIMaster und OpenRouter antworten synchron mit einer
+Completion, deren Inhalt die schema-gesteuerte Fake-Antwort ist. Welcher Provider
 aktiv ist, steht wie in Produktion in `Config.ai_provider`.
 """
 
@@ -29,12 +27,9 @@ class FakeAI:
 
     def __init__(self, fake):
         self.fake = fake
-        self.sessions: dict[str, dict] = {}
-        self.created: list[dict] = []      # alle POST /sessions-Nutzdaten
-        self.completions: list[dict] = []  # alle OpenRouter-Completions
+        self.completions: list[dict] = []  # alle Completions
         self.counter = 0
         self.probes = 0                    # Zugangsprüfungen
-        self.working_once = False          # erster GET liefert "working"
 
     # -- verteilt auf die beiden Anbieter ------------------------------------
     def request(self, provider: str, method: str, base_url: str, path: str, *,
@@ -46,59 +41,16 @@ class FakeAI:
             raise AIAuthError(
                 f"{provider} API {method} {path}: 401 — der "
                 "Zugangsschlüssel wird abgelehnt.")
-        if "devin" in base_url:
-            return self._devin(method, path, payload)
-        if "openrouter" in base_url:
+        if "apimaster" in base_url or "openrouter" in base_url:
             return self._openrouter(method, path, payload)
         raise AIError(f"FakeAI: unbekannter Anbieter {base_url}",
                       retryable=False)
 
-    # -- Devin: asynchrone Sessions ------------------------------------------
-    def _devin(self, method: str, path: str, payload: dict | None):
-        from app.ai import AIError
-
-        if method == "GET" and path.startswith("/sessions?"):
-            self.probes += 1
-            return {"sessions": []}
-        if method == "POST" and path == "/sessions":
-            self.counter += 1
-            sid = f"dev-test-{self.counter}"
-            self.created.append(dict(payload or {}))
-            schema = (payload or {}).get("structured_output_schema") or {}
-            self.sessions[sid] = {
-                "status_enum": "working" if self.working_once else "finished",
-                "structured_output": self.fake.antwort(schema),
-            }
-            self.fake.calls.append({"backend": "devin", "session_id": sid,
-                                    "purpose": (payload or {}).get("title")})
-            return {"session_id": sid}
-        if method == "GET" and path.startswith("/sessions/"):
-            sid = path.rsplit("/", 1)[-1]
-            if sid not in self.sessions:
-                # Wie die echte api_request-Einordnung: Status im Text.
-                raise AIError(f"Devin API GET {path}: 404", retryable=False)
-            eintrag = self.sessions[sid]
-            if eintrag["status_enum"] == "working":
-                # Einmal warten, dann fertig — deckt das Parken ab.
-                eintrag["status_enum"] = "finished"
-                return {"status_enum": "working"}
-            antwort = dict(eintrag)
-            if self.fake.stop_reason == "max_tokens":
-                antwort["truncated"] = True
-            return antwort
-        if method == "POST" and path.endswith("/message"):
-            sid = path.split("/")[2]
-            if sid in self.sessions:
-                self.sessions[sid]["status_enum"] = "finished"
-            return {}
-        raise AIError(f"FakeAI: unbekannter Devin-Aufruf {method} {path}",
-                      retryable=False)
-
-    # -- OpenRouter: synchrone Completions ------------------------------------
+    # -- Synchrone Chat-Completions (APIMaster, OpenRouter) ------------------------------------
     def _openrouter(self, method: str, path: str, payload: dict | None):
         from app.ai import AIError
 
-        if method == "GET" and path == "/key":
+        if method == "GET" and path in ("/key", "/models"):
             self.probes += 1
             return {"data": {"limit": None}}
         if method == "POST" and path == "/chat/completions":
@@ -135,7 +87,7 @@ class _FakeKI:
         self.calls: list[dict] = []
         self.responses: dict = {}
         self.stop_reason = "end_turn"
-        self.devin = FakeAI(self)   # historischer Name — bedient beide APIs
+        self.ai = FakeAI(self)
 
     def antwort(self, schema: dict):
         """Waehlt die Antwort anhand der Pflichtfelder des Schemas.
@@ -167,6 +119,7 @@ SCHEMA_KEYS = {
     frozenset({"themen", "exam_date"}): "exam_scan",
     frozenset({"fach", "themen"}): "material",
     frozenset({"fach", "pruefungsinhalte"}): "themenblatt",
+    frozenset({"teile"}): "thema_teile",
     frozenset({"ok"}): "verify_ping",
     frozenset({"erreichbar", "inhalt"}): "research_fetch",
     frozenset({"ideen"}): "welten_ideas",
@@ -192,12 +145,9 @@ def fake_llm():
     FAKE.calls.clear()
     FAKE.responses = {}
     FAKE.stop_reason = "end_turn"
-    FAKE.devin.sessions.clear()
-    FAKE.devin.created.clear()
-    FAKE.devin.completions.clear()
-    FAKE.devin.counter = 0
-    FAKE.devin.probes = 0
-    FAKE.devin.working_once = False
+    FAKE.ai.completions.clear()
+    FAKE.ai.counter = 0
+    FAKE.ai.probes = 0
     return FAKE
 
 
@@ -215,12 +165,14 @@ def app_env(tmp_path, monkeypatch):
     monkeypatch.setenv("KARO_DRIVE_DIR", str(drive))
     # Die Provider-Schlüssel — kommen aus der Umgebung, nie aus der
     # Konfigurationsdatei.
-    monkeypatch.setenv("DEVIN_API_KEY", "test-devin-key")
+    monkeypatch.setenv("APIMaster_KEY", "test-apimaster-key")
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-openrouter-key")
     # Der Fixture-Katalog bleibt minimal: die kuratierten Slices saet
     # saee_alle() in Produktion mit — Tests, die sie brauchen, rufen
     # slices.seed() selbst (siehe test_adaptiv_slices).
     monkeypatch.setenv("KARO_CURATED_SLICES_ENABLED", "0")
+    # Unterthemen im Hintergrund erzeugen: nur die Tests, die es prüfen, schalten es an.
+    monkeypatch.setenv("KARO_TOPIC_TEILE_AUTO", "0")
 
     for name in [m for m in list(sys.modules) if m.startswith("app")]:
         del sys.modules[name]
@@ -233,9 +185,9 @@ def app_env(tmp_path, monkeypatch):
 
     # Die HTTP-Ebene beider Adapter durch die Attrappe ersetzen — erst nach
     # dem Neuladen der Module, sonst zeigt der Patch auf tote Objekte.
-    from app.ai.providers import devin as devin_mod, openrouter as or_mod
-    monkeypatch.setattr(devin_mod, "api_request", FAKE.devin.request)
-    monkeypatch.setattr(or_mod, "api_request", FAKE.devin.request)
+    from app.ai.providers import apimaster as am_mod, openrouter as or_mod
+    monkeypatch.setattr(am_mod, "api_request", FAKE.ai.request)
+    monkeypatch.setattr(or_mod, "api_request", FAKE.ai.request)
 
     from app import main
 

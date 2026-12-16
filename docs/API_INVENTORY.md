@@ -9,7 +9,7 @@ Nur Integrationen, die im Code tatsächlich vorhanden sind. Keine Annahmen.
 | Name | Typ | Richtung | Auth | aktiv/optional |
 |---|---|---|---|---|
 | KI-Anbieter (aktiv: `Config.ai_provider`) | LLM-Provider | ausgehend HTTPS | Bearer-Schlüssel des Adapters, nur aus Umgebung | genau ein aktiver Anbieter |
-| ↳ Devin API | LLM-Provider-Adapter | ausgehend HTTPS | `DEVIN_API_KEY` | Default-Anbieter |
+| ↳ APIMaster API | LLM-Provider-Adapter | ausgehend HTTPS | `APIMaster_KEY` | Default-Anbieter |
 | ↳ OpenRouter API | LLM-Provider-Adapter | ausgehend HTTPS | `OPENROUTER_API_KEY` | verfügbar, nicht aktiv |
 | Curriculum-Dienst | HTTP-Service | ausgehend | `curriculum_key` (Header) | optional — nur wenn konfiguriert |
 | NotebookLM-CLI | lokales Werkzeug | ausgehend Google | Google-Session in `NOTEBOOKLM_HOME` | optional — nur wenn eingerichtet |
@@ -44,18 +44,17 @@ Domain-Code kennt weder Anbieter-Namen noch -URLs noch -Zustände.
 | Personenbezogen | Lernstände, Themen — kein Name, kein Foto |
 | Code | `app/ai/client.py` (Fassade + `llm_call`-Audit), `types.py`, `provider.py`, `registry.py`, `runs.py`, `http.py`, `providers/` |
 
-### 1a. Devin API — Adapter, aktiv (Default)
+### 1a. APIMaster API — Adapter, aktiv (Default)
 
 | | |
 |---|---|
-| Typ | LLM-Provider, asynchron per Session |
+| Typ | LLM-Provider, synchron per Chat-Completions (OpenAI-kompatibel) |
 | Verwendung | Lernserien, Fachklassifikation, Materialanalyse, Recherche-Ranking, Gegenprüfungen |
-| Base URL | Adapter-Default `api.devin.ai/v1`, Override `ops.ai_devin_base_url` |
-| Ablauf | `start()` → `POST /sessions` (Run `pending`) → `poll()` → `GET /sessions/{id}` bis `structured_output` da ist (`completed`) |
-| Auth | `Authorization: Bearer $DEVIN_API_KEY` — nur aus der Umgebung, nie in `config.json` |
-| Heilen | `blocked` → ein Nudge per `POST /sessions/{id}/message`; abgelaufen/gescheitert → max. `ai_max_restarts` (1) Neustart, sonst `failed` |
-| Adapter-Ops | `ai_devin_max_acu` (0 = kein Limit) |
-| Code | `app/ai/providers/devin.py` |
+| Base URL | Adapter-Default `apimaster.ai/v1`, Override `ops.ai_apimaster_base_url` |
+| Ablauf | `start()` → `POST /chat/completions` (Schema zusätzlich im Systemprompt, JSON auch hinter Codezaun lesbar) → sofort `completed` |
+| Auth | `Authorization: Bearer $APIMaster_KEY` — nur aus der Umgebung, nie in `config.json` |
+| Modell | `ai_model` in `config.json` (Standard `glm-5.3-flash`) — kein Modellname im Code |
+| Code | `app/ai/providers/apimaster.py` |
 
 ### 1b. OpenRouter API — Adapter, verfügbar (nicht aktiv)
 
@@ -65,7 +64,7 @@ Domain-Code kennt weder Anbieter-Namen noch -URLs noch -Zustände.
 | Base URL | Adapter-Default `openrouter.ai/api/v1`, Override `ops.ai_openrouter_base_url` |
 | Ablauf | `start()` → `POST /chat/completions` mit `response_format: json_schema` → sofort `completed` (`poll()` ist leer) |
 | Auth | `Authorization: Bearer $OPENROUTER_API_KEY` — nur aus der Umgebung |
-| Modell | `ops.ai_openrouter_model` — Pflicht, wenn aktiv (kein harter Modellname im Code) |
+| Modell | `ai_model` in `config.json` (gemeinsam mit APIMaster) |
 | Code | `app/ai/providers/openrouter.py` |
 
 ## 2. Curriculum-Dienst
@@ -120,13 +119,13 @@ keine Anbindungen — keine Auth, keine Calls.
 ## Zählung
 
 ```text
-Externe APIs/Integrationen insgesamt:   4   (Devin API, OpenRouter API, Curriculum, NotebookLM)
+Externe APIs/Integrationen insgesamt:   4   (APIMaster API, OpenRouter API, Curriculum, NotebookLM)
 OAuth-Integrationen:                    1   (NotebookLM-Browsersession)
-LLM-/AI-Provider-Adapter:               2   (Devin = aktiv, OpenRouter = verfügbar)
+LLM-/AI-Provider-Adapter:               2   (APIMaster = aktiv, OpenRouter = verfügbar)
 aktive KI-Anbieter gleichzeitig:        1   (Config.ai_provider)
 lokale externe Werkzeuge:               5   (Tesseract, Tesseract.js, Piper, ffmpeg, Xvfb/noVNC)
 optionale Integrationen:                4   (OpenRouter, Curriculum, NotebookLM, Piper)
-aktive Standardintegrationen:           2   (Devin API + Tesseract; Rest erst nach Einrichtung)
+aktive Standardintegrationen:           2   (APIMaster API + Tesseract; Rest erst nach Einrichtung)
 ```
 
 ```text

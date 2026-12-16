@@ -185,6 +185,12 @@ def holen_plan(exam_id: int) -> dict | None:
     except json.JSONDecodeError:
         d["tagesplan_liste"] = []
     from . import exam_learning
+    # Ein per Haken abgewähltes Thema verschwindet auch aus dem fertigen Plan.
+    abgewaehlt = {r["code"] for r in db.q(
+        """SELECT t.code FROM exam_topic x JOIN topic t ON t.id = x.topic_id
+           WHERE x.exam_id = ? AND x.lernplan_aktiv = 0""", exam_id)}
+    d["tagesplan_liste"] = [t for t in d["tagesplan_liste"]
+                            if t.get("topic_code") not in abgewaehlt]
     for index, tag in enumerate(d["tagesplan_liste"]):
         code = tag.get("topic_code")
         thema = db.q1("SELECT id FROM topic WHERE code = ?", code) if code else None

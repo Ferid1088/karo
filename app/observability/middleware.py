@@ -16,13 +16,13 @@ import time
 
 from starlette.responses import HTMLResponse
 
-from . import context
+from . import context, metriken
 
 log = logging.getLogger("karo.http")
 
 # Gesundheitspruefung und Assets jede Minute: nuetzlich, aber rauschen —
 # sie bekommen ihre ID trotzdem, nur keine eigene Zeile.
-_LEISE = ("/health", "/static/", "/favicon")
+_LEISE = ("/health", "/metrics", "/static/", "/favicon")
 
 
 class RequestObservability:
@@ -76,6 +76,9 @@ class RequestObservability:
                 self._logge(log.info, "request_completed", pfad, methode,
                             status[0], start)
         finally:
+            if not any(pfad.startswith(p) for p in ("/metrics", "/static/")):
+                metriken.anfrage(methode, metriken.route_von(scope),
+                                 status[0], time.monotonic() - start)
             context.ende(token)
 
     @staticmethod

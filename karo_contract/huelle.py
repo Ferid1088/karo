@@ -56,7 +56,48 @@ def _gleicher_stamm(a: str, b: str) -> bool:
     if any(z.isdigit() for z in a + b):
         return False
     kurz, lang = (a, b) if len(a) <= len(b) else (b, a)
-    return len(lang) - len(kurz) <= 3 and lang.startswith(kurz)
+    if len(lang) - len(kurz) <= 3 and lang.startswith(kurz):
+        return True
+    # Beugung mitten im Wort: „prisma" / „prismen", „thema" / „themen" teilen
+    # den Stamm und unterscheiden sich nur in einer Endung. Nur echte
+    # Endungen zaehlen — „quadrat" und „quadrant" bleiben verschieden.
+    stamm = 0
+    for x, y in zip(a, b):
+        if x != y:
+            break
+        stamm += 1
+    return (stamm >= 5 and a[stamm:] in _ENDUNGEN and b[stamm:] in _ENDUNGEN)
+
+
+#: Deutsche Beugungsendungen (nach Normalisierung: ae/oe/ue, Kleinbuchstaben).
+_ENDUNGEN = frozenset({"", "a", "e", "en", "n", "s", "es", "er", "em", "i",
+                       "um", "us", "ten", "te", "ern", "ae", "ung", "ungen", "as", "ens"})
+
+
+def _zerlegen(woerter: list[str], bekannt: list[str]) -> list[str]:
+    """Zusammengesetzte Suchwoerter in ihre Teile auflösen — aber nur, wenn
+    beide Teile im Konzept vorkommen.
+
+    „volumenberechnung" ist „volumen" + „berechnung"; das Konzept kennt
+    „volumen" und „berechnen". Ohne diese Zerlegung traefe jede
+    Wortzusammensetzung das Stichwort nicht, das dasselbe in zwei Woertern
+    sagt. Ein Wort, das nicht in zwei bekannte Teile zerfaellt, bleibt wie es
+    ist — geraten wird nicht.
+    """
+    ergebnis: list[str] = []
+    for w in woerter:
+        if len(w) < 9 or any(_gleicher_stamm(w, k) for k in bekannt):
+            ergebnis.append(w)
+            continue
+        for i in range(4, len(w) - 3):
+            links, rechts = w[:i], w[i:]
+            if (any(_gleicher_stamm(links, k) for k in bekannt)
+                    and any(_gleicher_stamm(rechts, k) for k in bekannt)):
+                ergebnis += [links, rechts]
+                break
+        else:
+            ergebnis.append(w)
+    return ergebnis
 
 
 def _deckt(kleine: list[str], grosse: list[str]) -> bool:
@@ -113,6 +154,7 @@ def treffergrad(gesucht: str, konzept: dict) -> int:
         muster_w = bedeutungswoerter(muster)
         muster_ws.append((muster, muster_w))
         konzept_w += [w for w in muster_w if w not in konzept_w]
+    gesucht_w = _zerlegen(gesucht_w, konzept_w)
 
     def sauber(entschuldigt: list) -> bool:
         """Kein unentschuldigtes Suchwort ist ein Vorsilben-Gegenteil."""

@@ -52,6 +52,11 @@ _NACHGETRAGENE_SPALTEN = [
     # von 'falsch' trennen kann, ohne alte Antworten umzudeuten.
     ("lern_antwort", "urteil", "TEXT"),
     ("lern_antwort", "missverstaendnis", "TEXT"),
+    # Ältere Datenbanken führten statt dessen `ernsthaft` (1 = ernsthaft); die
+    # Umkehrung wird unten einmalig aus den alten Zeilen nachgetragen.
+    ("lern_antwort", "tipp_genutzt", "INTEGER NOT NULL DEFAULT 0"),
+    ("lern_antwort", "aktive_sekunden", "REAL NOT NULL DEFAULT 0"),
+    ("lern_antwort", "zu_schnell", "INTEGER NOT NULL DEFAULT 0"),
     # Die Auftragsnummer, unter der der Lehrplan-Dienst eine Bestellung
     # bearbeitet: damit findet der Folgeaufruf seine Lieferung wieder.
     ("lern_inhalt_anfrage", "external_ref", "TEXT"),
@@ -75,6 +80,9 @@ def _spalten_nachziehen(c) -> None:
         vorhanden = {r["name"] for r in c.execute(f"PRAGMA table_info({tabelle})")}
         if vorhanden and spalte not in vorhanden:
             c.execute(f"ALTER TABLE {tabelle} ADD COLUMN {spalte} {deklaration}")
+            if (tabelle, spalte) == ("lern_antwort", "zu_schnell") \
+                    and "ernsthaft" in vorhanden:
+                c.execute("UPDATE lern_antwort SET zu_schnell = 1 - ernsthaft")
     # Bestehende Antworten bekommen ihren Scope nachgerechnet: ueber die
     # Sitzung zur Eingabe und von dort zum Thema. Themenlose Antworten
     # bleiben im gemeinsamen 'installation'-Raum — sie gehoerten nie zu
@@ -184,6 +192,52 @@ def konzepte_verfuegbar() -> list[dict]:
         """SELECT * FROM lern_konzept
             WHERE aktiv=1 AND geprueft_am IS NOT NULL
             ORDER BY fach, thema_key, konzept_key""")]
+
+
+def curriculum_uebersicht() -> dict:
+    """Read-only summary for the parent Curriculum view.
+
+    The page deliberately reads the local imported catalog. It must remain
+    useful when the external Curriculum service is temporarily unavailable.
+    """
+    rows = [dict(r) for r in db.q(
+        """SELECT k.*,
+                  COUNT(DISTINCT f.id) AS fehlertypen,
+                  COUNT(DISTINCT a.id) AS aufgaben
+             FROM lern_konzept k
+             LEFT JOIN lern_fehlertyp f ON f.konzept_id = k.id AND f.aktiv=1
+             LEFT JOIN lern_aufgabe a ON a.fehlertyp_id = f.id AND a.aktiv=1
+            GROUP BY k.id
+            ORDER BY k.fach, k.thema_key, k.label""")]
+    imports = {
+        row["konzept_id"]: row for row in db.q(
+            """SELECT konzept_id, provenance, created_at
+                 FROM lern_curriculum_import
+                ORDER BY created_at DESC""")
+    }
+    for row in rows:
+        row["imported"] = row["id"] in imports
+        provenance = imports.get(row["id"])
+        if provenance:
+            try:
+                meta = json.loads(provenance["provenance"] or "{}")
+            except (TypeError, ValueError):
+                meta = {}
+            row["service"] = meta.get("service") or "Curriculum"
+            row["concept_version"] = meta.get("version") or ""
+            row["imported_at"] = provenance["created_at"]
+        else:
+            row["service"] = "Lokaler Katalog"
+            row["concept_version"] = ""
+            row["imported_at"] = ""
+        row["status"] = "bereit" if row.get("geprueft_am") and row.get("aktiv") else "nicht freigegeben"
+    return {
+        "items": rows,
+        "total": len(rows),
+        "ready": sum(row["status"] == "bereit" for row in rows),
+        "external": sum(row["imported"] for row in rows),
+        "local": sum(not row["imported"] for row in rows),
+    }
 
 
 def _konzept_aufbereiten(row) -> dict | None:

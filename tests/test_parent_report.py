@@ -24,7 +24,7 @@ def seed(app_env, monkeypatch):
         c.execute("UPDATE topic SET deleted_at='2026-09-20' WHERE id=5")
         for eid in (1,2):
             c.execute("INSERT INTO exam(id,subject,exam_date,created_at) VALUES(?,'mathematik','2026-10-04','2026-09-01T00:00:00+00:00')",(eid,))
-        c.executemany('INSERT INTO exam_topic VALUES(?,?,?)',[(1,2,0),(2,8,0),(1,7,1)])
+        c.executemany('INSERT INTO exam_topic (exam_id, topic_id, position) VALUES(?,?,?)',[(1,2,0),(2,8,0),(1,7,1)])
         for sid,tid in enumerate([1,2,3,5,6,7,8],1):
             c.execute("INSERT INTO lern_eingabe(id,art,topic_id,created_at) VALUES(?,'thema',?,'2026-09-01T00:00:00+00:00')",(sid,tid))
             c.execute("""INSERT INTO lern_sitzung(id,eingabe_id,zustand,created_at,updated_at)

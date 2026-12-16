@@ -55,8 +55,12 @@ class Config:
     # KI-Aufrufe bedient — die einzige Stelle, an der die Wahl steht.
     # Der Schlüssel steht niemals in dieser Datei: er kommt ausschließlich
     # aus der Umgebungsvariablen, die der Adapter benennt (z. B.
-    # DEVIN_API_KEY, siehe .env.example).
-    ai_provider: str = "devin"
+    # APIMaster_KEY, siehe .env.example).
+    ai_provider: str = "apimaster"
+    #: Das Modell des Anbieters — ein Modellwechsel ist nur diese eine Zeile
+    #: in config.json ("ai_model"), nie eine Codeänderung. Preis/Deutsch-
+    #: Qualität vergleichen: apimaster.ai/api/pricing.
+    ai_model: str = "glm-5.3-flash"
 
     # Optionaler zentraler Inhaltsdienst. Kein stiller KI-Fallback bei Ausfall.
     curriculum_url: str = ""
@@ -450,12 +454,8 @@ class Ops:
     # --- Adapter-spezifisch (nur für den gewählten Anbieter relevant) ---------
     #: Leer = Standard des Adapters. Die API-URL gehört zum Provider-Wissen,
     #: hier steht nur der Override-Haken.
-    ai_devin_base_url: str = ""
-    #: ACU-Kostenrahmen pro Session; 0 = kein Limit.
-    ai_devin_max_acu: int = 0
     ai_openrouter_base_url: str = ""
-    #: Pflicht, wenn ai_provider="openrouter".
-    ai_openrouter_model: str = ""
+    ai_apimaster_base_url: str = ""
     llm_default_max_tokens: int = 8_192
     #: Ad-hoc-Fachprüfung beim Themeneinlesen.
     llm_fach_max_tokens: int = 64
@@ -570,6 +570,15 @@ class Ops:
     #: Maximale Zeichen pro Antwort in einer Klassenarbeit-Probe.
     probe_antwort_zeichen: int = 1_000
 
+    #: Unterthemen eines neuen Lernthemas im Hintergrund erzeugen lassen.
+    topic_teile_auto: bool = True
+
+    # --- Langfuse (Beobachtung der KI-Aufrufe; Schlüssel in der .env) ----------------
+    #: Zieladresse. EU: https://cloud.langfuse.com, US: https://us.cloud.langfuse.com
+    langfuse_host: str = "https://cloud.langfuse.com"
+    #: Prompt und Antwort (geschwärzt) mitsenden; false = nur Metadaten.
+    langfuse_inhalte: bool = True
+
     # --- Recherche -------------------------------------------------------------------
     recherche_max_treffer: int = 8
     recherche_max_inhalt_zeichen: int = 6_000
@@ -622,12 +631,11 @@ def _ops_parse(field_name: str, raw: str):
 
 
 #: Felder, bei denen 0 eine eigene Bedeutung trägt (hier: „kein Limit").
-_OPS_ZERO_OK = {"family_daily_topics", "ai_devin_max_acu"}
+_OPS_ZERO_OK = {"family_daily_topics"}
 
 #: Felder, die leer sein dürfen (hier: nur nötig, wenn der Anbieter gewählt
 #: ist — die Pflicht meldet der Adapter selbst, siehe providers/openrouter).
-_OPS_LEER_OK = {"ai_openrouter_model", "ai_devin_base_url",
-                "ai_openrouter_base_url"}
+_OPS_LEER_OK = {"ai_openrouter_base_url", "ai_apimaster_base_url"}
 
 
 def _ops_validate(o: "Ops") -> None:
@@ -662,7 +670,7 @@ def _ops_validate(o: "Ops") -> None:
         probleme.append("paket_max_bild_bytes > paket_max_bytes")
     if o.jobs_defer_min_seconds > o.jobs_defer_max_seconds:
         probleme.append("jobs_defer_min_seconds > jobs_defer_max_seconds")
-    for feld in ("ai_devin_base_url", "ai_openrouter_base_url"):
+    for feld in ("ai_openrouter_base_url", "ai_apimaster_base_url", "langfuse_host"):
         wert = getattr(o, feld)
         if wert and not wert.startswith(("https://", "http://")):
             probleme.append(f"{feld} muss eine http(s)-URL sein")

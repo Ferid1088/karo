@@ -33,6 +33,8 @@ from .woche import router as woche
 from .welten import router as welten
 from .observability import logging as obs_logging
 from .observability.middleware import RequestObservability
+from .i18n import SpracheMiddleware
+from .routers.sprache import router as sprache_router
 
 obs_logging.configure(config.ops().log_level)
 log = logging.getLogger("karo")
@@ -52,9 +54,9 @@ try:
 except OSError:
     ASSET_VERSION = "0"
 
-PUBLIC_EXACT = frozenset({"/health", "/login", "/logout", "/setup",
+PUBLIC_EXACT = frozenset({"/health", "/metrics", "/login", "/logout", "/setup",
                           "/setup/credentials", "/setup/finish", "/setup/reset"})
-PUBLIC_PREFIX = ("/static/",)
+PUBLIC_PREFIX = ("/static/", "/sprache/")
 
 # Jede authentifizierte Session braucht eine dieser Rollen. Fehlt sie oder
 # steht dort etwas anderes, gilt die Session als ungueltig — niemals als
@@ -82,7 +84,7 @@ def _kind_erlaubt(path: str, antworten_pruefen_kind: bool = False,
         or re.fullmatch(r"/klassenarbeit/themenblatt/[0-9]+"
                         r"(?:/(?:stand|seiten|erneut|uebernehmen"
                         r"|seite/[0-9]+(?:/entfernen|\.jpg)?))?", path)
-        or re.fullmatch(r"/klassenarbeit/[0-9]+(?:/(?:plan/(?:neu|status)|lerntag|ergebnis|kalender|themen|loeschen|einstufung(?:/[0-9]+)?|lernen(?:/(?:start|status|wartet|neu|anker|diagnose|weiter|aufgabe|vorhersage|transfer|tipp|fortsetzen|pause|hilfe|klasse-bestaetigen|voraussetzung(?:/(?:lernen|weiter))?))?|simulation(?:/[0-9]+(?:/antworten)?)?))?", path)
+        or re.fullmatch(r"/klassenarbeit/[0-9]+(?:/(?:plan/(?:neu|status)|lerntag|ergebnis|kalender|themen|thema/[0-9]+/lernplan|loeschen|einstufung(?:/[0-9]+)?|lernen(?:/(?:start|status|wartet|neu|anker|diagnose|weiter|aufgabe|vorhersage|transfer|tipp|fortsetzen|pause|hilfe|klasse-bestaetigen|voraussetzung(?:/(?:lernen|weiter))?))?|simulation(?:/[0-9]+(?:/antworten)?)?))?", path)
     ):
         return True
     if schulblaetter_kind and (
@@ -190,6 +192,7 @@ app.include_router(vorbereitung.router)
 app.include_router(messung.router)
 app.include_router(post.router)
 app.include_router(themes.router)
+app.include_router(sprache_router)
 # „Meine Woche“ verwendet die bestehende Anmeldung; Schema in db.init().
 app.include_router(woche.router)
 app.include_router(welten.router)
@@ -224,7 +227,7 @@ class Gate:
         oeffentlich = path in PUBLIC_EXACT
 
         if not cfg.setup_complete:
-            if not path.startswith("/setup") and path != "/health":
+            if not path.startswith("/setup") and path not in ("/health", "/metrics"):
                 return await self._send(send, scope, RedirectResponse(
                     "/setup", HTTP_303_SEE_OTHER))
         else:
@@ -387,6 +390,7 @@ class SecurityHeaders:
 
 
 app.add_middleware(SecurityHeaders)
+app.add_middleware(SpracheMiddleware)
 # Zuletzt registriert liegt sie aussen: jede Antwort — auch die der
 # Gate-Middleware — traegt dann ihre request_id.
 app.add_middleware(RequestObservability)

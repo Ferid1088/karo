@@ -26,7 +26,7 @@ def test_learning_pages_use_their_own_mascot(client, fake_llm, app_env):
         # "Meine Themen" ist ersetzt durch je einen Reiter pro Fach.
         from app import faecher
         assert [m for m in re.findall(r'href="(/lernen/[a-z]+)"', subnav)] == [
-            f'/lernen/{fach}' for fach in faecher.FAECHER]
+            f'/lernen/{fach}' for fach in faecher.FAECHER] + ['/lernen/archiv']
         assert 'href="/klassenarbeit' not in subnav
         # Die Klassenarbeit ist ein eigener Hauptreiter rechts neben Lernen.
         mainnav = re.search(r'<nav class="simple-nav".*?</nav>', page, re.S).group()

@@ -34,13 +34,13 @@ def _request(**kw):
 
 def test_registry_loest_den_gewaehlten_anbieter_auf(app_env):
     from app.ai.registry import PROVIDERS, build
-    from app.ai.providers.devin import DevinProvider
+    from app.ai.providers.apimaster import APIMasterProvider
     from app.ai.providers.openrouter import OpenRouterProvider
     import dataclasses
 
     cfg = app_env.config.load_safe()
-    assert isinstance(build(cfg), DevinProvider)
-    assert PROVIDERS.keys() >= {"devin", "openrouter"}
+    assert isinstance(build(cfg), APIMasterProvider)
+    assert PROVIDERS.keys() >= {"apimaster", "openrouter"}
     cfg = dataclasses.replace(cfg, ai_provider="openrouter")
     assert isinstance(build(cfg), OpenRouterProvider)
 
@@ -63,8 +63,8 @@ def test_schluessel_und_anzeigename_kommen_aus_dem_adapter(app_env):
     from app.ai.registry import credentials_present, display_name, secret_env
 
     cfg = app_env.config.load_safe()
-    assert display_name(cfg) == "Devin"
-    assert secret_env(cfg) == "DEVIN_API_KEY"
+    assert display_name(cfg) == "APIMaster"
+    assert secret_env(cfg) == "APIMaster_KEY"
     assert credentials_present(cfg) is True
     cfg = dataclasses.replace(cfg, ai_provider="openrouter")
     assert display_name(cfg) == "OpenRouter"
@@ -77,7 +77,8 @@ def test_kein_alter_anbieter_ist_registriert():
     from app import config
 
     felder = {f.name for f in config.Config.__dataclass_fields__.values()}
-    assert config.Config.ai_provider == "devin"
+    assert config.Config.ai_provider == "apimaster"
+    assert config.Config.ai_model == "glm-5.3-flash"
     for alt in ("llm_backend", "model_text", "model_stark", "model_vision"):
         assert alt not in felder, alt
 
@@ -115,8 +116,8 @@ def test_ohne_schluessel_klare_fehlermeldung(app_env, monkeypatch):
     from app.ai import AIClient, AISetupError
 
     app_env.db.init()
-    monkeypatch.delenv("DEVIN_API_KEY")
-    with pytest.raises(AISetupError, match="DEVIN_API_KEY"):
+    monkeypatch.delenv("APIMaster_KEY")
+    with pytest.raises(AISetupError, match="APIMaster_KEY"):
         AIClient.from_config(app_env.config.load_safe()).complete(
             purpose="probe", prompt="x", schema=SCHEMA)
 
@@ -127,8 +128,8 @@ def test_ohne_schluessel_klare_fehlermeldung(app_env, monkeypatch):
 
 def test_domain_code_importiert_keine_adapter():
     """Anbieter-Namen, -URLs und -Protokolle bleiben in app/ai/."""
-    verboten = ("DevinProvider", "OpenRouterProvider", "ClaudeClient",
-                "OpenAI", "Anthropic", "api.devin.ai", "openrouter.ai",
+    verboten = ("APIMasterProvider", "OpenRouterProvider", "ClaudeClient",
+                "OpenAI", "Anthropic", "apimaster.ai/v1", "openrouter.ai",
                 "structured_output_schema", "chat/completions")
     treffer = []
     for pfad in APP.rglob("*.py"):
@@ -146,6 +147,9 @@ def test_kein_ai_netzwerk_ausserhalb_der_adapter():
     erlaubt = {
         # fachlich getrennter Dienst — eigene Verantwortung, kein AIClient
         APP / "adaptiv" / "curriculum_dienst.py",
+        # Beobachtung (Langfuse): sendet nur schon geschwärzte Audit-Daten,
+        # aus ohne Schlüssel — kein KI-Anbieter, kein Inhalt für Antworten.
+        APP / "observability" / "langfuse.py",
     }
     treffer = []
     for pfad in APP.rglob("*.py"):
@@ -158,151 +162,6 @@ def test_kein_ai_netzwerk_ausserhalb_der_adapter():
                 treffer.append(f"{pfad.relative_to(APP)}: {suchwort}")
     assert not treffer, "Netzwerkzugriff ausserhalb der Adapter:\n" \
         + "\n".join(treffer)
-
-
-# --------------------------------------------------------------------------
-# Devin-Adapter: asynchroner Lebenszyklus über das neutrale Run-Modell
-# --------------------------------------------------------------------------
-
-def test_devin_lifecycle_pending_dann_ergebnis(fake_llm, app_env):
-    """start → pending → poll → completed — identischer Aufruf findet den
-    Lauf wieder statt eine zweite Session anzulegen."""
-    from app.ai import AIClient, AIPending
-
-    app_env.db.init()
-    fake_llm.devin.working_once = True   # Session braucht — fertig ist Ausnahme
-    fake_llm.responses["verify_ping"] = {"ok": True}
-    client = AIClient.from_config(app_env.config.load_safe())
-
-    with pytest.raises(AIPending):
-        client.complete(purpose="probe", prompt="Aufgabe", schema=SCHEMA)
-    row = app_env.db.q1("SELECT * FROM ai_run")
-    assert row["run_id"] == "dev-test-1"
-    assert row["provider"] == "devin"
-    assert row["status"] in ("pending", "running")
-
-    ergebnis = client.complete(purpose="probe", prompt="Aufgabe",
-                               schema=SCHEMA)
-    assert ergebnis.data == {"ok": True}
-    assert len(fake_llm.devin.created) == 1        # keine zweite Session
-    assert app_env.db.q1("SELECT status FROM ai_run")["status"] == "completed"
-
-
-def test_devin_laufende_session_erzeugt_kein_duplikat(fake_llm, app_env):
-    from app.ai import AIClient, AIPending
-
-    app_env.db.init()
-    fake_llm.devin.working_once = True
-    client = AIClient.from_config(app_env.config.load_safe())
-    with pytest.raises(AIPending):
-        client.complete(purpose="probe", prompt="Aufgabe", schema=SCHEMA)
-    sid = next(iter(fake_llm.devin.sessions))
-    fake_llm.devin.sessions[sid]["status_enum"] = "running"
-    with pytest.raises(AIPending):
-        client.complete(purpose="probe", prompt="Aufgabe", schema=SCHEMA)
-    assert len(fake_llm.devin.sessions) == 1
-
-
-def test_devin_blockierte_session_wird_einmal_nachgefasst(fake_llm, app_env):
-    from app.ai import AIClient, AIPending, AIError
-    import json
-
-    app_env.db.init()
-    fake_llm.devin.working_once = True
-    client = AIClient.from_config(app_env.config.load_safe())
-    with pytest.raises(AIPending):
-        client.complete(purpose="probe", prompt="Aufgabe", schema=SCHEMA)
-    sid = next(iter(fake_llm.devin.sessions))
-    fake_llm.devin.sessions[sid]["status_enum"] = "blocked"
-    fake_llm.devin.sessions[sid]["structured_output"] = None
-    with pytest.raises(AIPending):
-        client.complete(purpose="probe", prompt="Aufgabe", schema=SCHEMA)
-    row = app_env.db.q1("SELECT meta FROM ai_run")
-    assert json.loads(row["meta"])["nudged"] is True
-    # Zweimal blockiert heisst aufgeben.
-    fake_llm.devin.sessions[sid]["status_enum"] = "blocked"
-    with pytest.raises(AIError):
-        client.complete(purpose="probe", prompt="Aufgabe", schema=SCHEMA)
-
-
-def test_devin_abgelaufene_session_wird_begrenzt_neu_gestartet(
-        fake_llm, app_env):
-    from app.ai import AIClient, AIPending, AIError
-
-    app_env.db.init()
-    fake_llm.devin.working_once = True
-    client = AIClient.from_config(app_env.config.load_safe())
-    with pytest.raises(AIPending):
-        client.complete(purpose="probe", prompt="Aufgabe", schema=SCHEMA)
-    sid = next(iter(fake_llm.devin.sessions))
-    fake_llm.devin.sessions[sid]["status_enum"] = "expired"
-    # Erster Neustart ist erlaubt.
-    with pytest.raises(AIPending):
-        client.complete(purpose="probe", prompt="Aufgabe", schema=SCHEMA)
-    assert len(fake_llm.devin.sessions) == 2
-    assert app_env.db.q1("SELECT restarts FROM ai_run")["restarts"] == 1
-    # Zweite Leiche nicht mehr — das Restart-Limit greift.
-    neu = [s for s in fake_llm.devin.sessions.values()][-1]
-    neu["status_enum"] = "expired"
-    with pytest.raises(AIError):
-        client.complete(purpose="probe", prompt="Aufgabe", schema=SCHEMA)
-
-
-def test_devin_404_poll_startet_begrenzt_neu(fake_llm, app_env):
-    """Die lokale Zeile kennt die Session, Devin nicht mehr: missing_remote
-    ist ein Neustart, kein Auftrags-Fail — und er bleibt begrenzt."""
-    from app.ai import AIClient, AIPending, AIError
-
-    app_env.db.init()
-    fake_llm.devin.working_once = True
-    client = AIClient.from_config(app_env.config.load_safe())
-    with pytest.raises(AIPending):
-        client.complete(purpose="probe", prompt="Aufgabe", schema=SCHEMA)
-    sid = next(iter(fake_llm.devin.sessions))
-    del fake_llm.devin.sessions[sid]                 # remote ist sie weg
-    with pytest.raises(AIPending):
-        client.complete(purpose="probe", prompt="Aufgabe", schema=SCHEMA)
-    assert len(fake_llm.devin.sessions) == 1         # restart, nicht Fail
-    assert app_env.db.q1("SELECT restarts FROM ai_run")["restarts"] == 1
-
-    # Die neue Session geht ebenfalls verloren — das Limit greift.
-    del fake_llm.devin.sessions[next(iter(fake_llm.devin.sessions))]
-    with pytest.raises(AIError):
-        client.complete(purpose="probe", prompt="Aufgabe", schema=SCHEMA)
-
-
-def test_devin_404_restart_legt_kein_duplikat_an(fake_llm, app_env):
-    """Nach missing_remote führt derselbe Auftrag zu genau einer neuen
-    Session — kein zweiter Parallel-Bau."""
-    from app.ai import AIClient, AIPending
-
-    app_env.db.init()
-    fake_llm.devin.working_once = True
-    client = AIClient.from_config(app_env.config.load_safe())
-    with pytest.raises(AIPending):
-        client.complete(purpose="probe", prompt="Aufgabe", schema=SCHEMA)
-    del fake_llm.devin.sessions[next(iter(fake_llm.devin.sessions))]
-    with pytest.raises(AIPending):
-        client.complete(purpose="probe", prompt="Aufgabe", schema=SCHEMA)
-    neu = next(iter(fake_llm.devin.sessions))
-    fake_llm.devin.sessions[neu]["status_enum"] = "working"
-    with pytest.raises(AIPending):
-        client.complete(purpose="probe", prompt="Aufgabe", schema=SCHEMA)
-    assert len(fake_llm.devin.sessions) == 1 and len(fake_llm.devin.created) == 2
-
-
-def test_devin_zu_alte_session_gilt_als_fehlgeschlagen(fake_llm, app_env):
-    from app.ai import AIClient, AIPending, AIError
-
-    app_env.db.init()
-    fake_llm.devin.working_once = True
-    client = AIClient.from_config(app_env.config.load_safe())
-    with pytest.raises(AIPending):
-        client.complete(purpose="probe", prompt="Aufgabe", schema=SCHEMA)
-    with app_env.db.tx() as c:
-        c.execute("UPDATE ai_run SET created_ts=created_ts-99999")
-    with pytest.raises(AIError, match="Zeitfenster"):
-        client.complete(purpose="probe", prompt="Aufgabe", schema=SCHEMA)
 
 
 def test_pending_parkt_den_job_statt_ihn_scheitern_zu_lassen(
@@ -336,8 +195,7 @@ def _openrouter_client(app_env, monkeypatch):
     from app import config
     from app.ai import AIClient
 
-    monkeypatch.setenv("KARO_AI_OPENROUTER_MODEL", "test-modell")
-    config.ops.cache_clear()
+    config.update(ai_model="test-modell")
     cfg = app_env.config.load_safe()
     import dataclasses
     return AIClient.from_config(dataclasses.replace(cfg,
@@ -390,8 +248,7 @@ def test_openrouter_ohne_modell_klare_meldung(fake_llm, app_env, monkeypatch):
     import dataclasses
 
     app_env.db.init()
-    monkeypatch.delenv("KARO_AI_OPENROUTER_MODEL", raising=False)
-    config.ops.cache_clear()
+    config.update(ai_model="")
     cfg = dataclasses.replace(app_env.config.load_safe(),
                               ai_provider="openrouter")
     with pytest.raises(AISetupError, match="Modell"):
@@ -476,12 +333,11 @@ def test_http_fehlereinordnung_ist_einheitlich(monkeypatch, app_env):
 # Providerwechsel: gleicher Domain-Aufruf, anderer Adapter, kein Code-Diff
 # --------------------------------------------------------------------------
 
-@pytest.mark.parametrize("anbieter", ["devin", "openrouter"])
+@pytest.mark.parametrize("anbieter", ["apimaster", "openrouter"])
 def test_materialanalyse_selbes_ergebnis_bei_beiden_anbietern(
         client, fake_llm, app_env, monkeypatch, anbieter):
     """Der wichtigste Architekturtest: dieselbe fachliche Anfrage läuft
-    einmal asynchron (Sessions, geparkter Job) und einmal synchron —
-    die Domain-Wirkung ist identisch."""
+    bei APIMaster und bei OpenRouter — die Domain-Wirkung ist identisch."""
     import dataclasses
 
     from app import config
@@ -490,10 +346,7 @@ def test_materialanalyse_selbes_ergebnis_bei_beiden_anbietern(
                                       _paket_id, _upload)
     from .conftest import run_jobs
 
-    if anbieter == "openrouter":
-        monkeypatch.setenv("KARO_AI_OPENROUTER_MODEL", "test-modell")
-        config.ops.cache_clear()
-        config.update(ai_provider="openrouter")
+    config.update(ai_provider=anbieter, ai_model="test-modell")
 
     einrichten(client, fake_llm)
     fake_llm.responses["material"] = dict(MATERIAL_ANTWORT)
@@ -504,12 +357,8 @@ def test_materialanalyse_selbes_ergebnis_bei_beiden_anbietern(
     run_jobs(app_env, fake_llm)
     paket = app_env.db.q1("SELECT * FROM material_paket ORDER BY id DESC")
     assert paket["state"] == "bereit", paket["fehler"]
-    if anbieter == "devin":
-        assert len(fake_llm.devin.created) == 1
-        assert fake_llm.devin.created[0].get("structured_output_schema")
-    else:
-        assert len(fake_llm.devin.completions) == 1
-        assert fake_llm.devin.completions[0]["model"] == "test-modell"
+    assert len(fake_llm.ai.completions) == 1
+    assert fake_llm.ai.completions[0]["model"] == "test-modell"
 
 
 # --------------------------------------------------------------------------
@@ -530,7 +379,16 @@ def test_setup_seite_zeigt_den_konfigurierten_anbieter(
         client, fake_llm, app_env):
     seite = client.get("/setup")
     assert seite.status_code == 200
-    assert "DEVIN_API_KEY" in seite.text
+    assert "APIMaster_KEY" in seite.text
     assert 'name="backend"' not in seite.text
     assert 'name="token"' not in seite.text
     assert 'name="api_key"' not in seite.text
+
+
+def test_apimaster_json_auch_hinter_codezaun():
+    from app.ai.providers.apimaster import _json_objekt
+
+    assert _json_objekt('```json\n{"a": 1}\n```\nErklärung') == {"a": 1}
+    assert _json_objekt('{"a": 1}') == {"a": 1}
+    assert _json_objekt("kein json") is None
+    assert _json_objekt("[1, 2]") is None

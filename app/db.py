@@ -148,6 +148,11 @@ _ADDED_COLUMNS = [
     ("topic", "deleted_at", "TEXT"),
     ("exam", "deleted_at", "TEXT"),
     ("topic", "purged_at", "TEXT"),
+    # 1 = Thema bleibt in der Liste, taucht aber im Lernweg (Heute) nicht auf.
+    ("topic", "journey_hidden", "INTEGER NOT NULL DEFAULT 0"),
+    # 0 = Prüfungsthema per Haken aus dem Lernplan genommen (bleibt in der Liste).
+    ("topic", "teile_versucht_at", "TEXT"),
+    ("exam_topic", "lernplan_aktiv", "INTEGER NOT NULL DEFAULT 1"),
     ("exam", "purged_at", "TEXT"),
     ("document", "rolle", "TEXT NOT NULL DEFAULT 'wissen'"),
     ("llm_call", "backend", "TEXT"),

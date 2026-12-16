@@ -14,7 +14,7 @@ router = APIRouter()
 @router.get('/', response_class=HTMLResponse)
 def dashboard(request: Request):
     from ..services import learning_hub, today, family_post
-    personal = learning_hub.personal_topics()
+    personal = learning_hub.personal_topics(lernweg_only=True)
     next_topic = next((t for t in personal if t['learning_status'] == 'bearbeitung'), None)
     next_topic = next_topic or next((t for t in personal if t['learning_status'] == 'neu'), None)
     themen, schritte, reviews = workflow.offene_schritte()
@@ -33,10 +33,10 @@ def dashboard(request: Request):
 
 @router.get('/lernen/neu', response_class=HTMLResponse)
 def neues_thema(request: Request):
-    from ..services import learning_hub
+    """Die Fachseite mit geöffnetem Pop-up „Neues Thema“."""
     from .shared import aktives_fach
     fach = aktives_fach(request, request.query_params.get('fach'))
-    return render(request, 'learning_new.html', fach=fach, katalog=learning_hub.catalog(fach))
+    return workflow.render_lernen_uebersicht(request, fach, neu_offen=True)
 
 
 @router.post('/lernen/neu')
@@ -80,6 +80,65 @@ def thema_loeschen(request: Request, topic_id: int):
     learning_hub.thema_loeschen(topic_id)
     flash(request, 'Das Thema liegt jetzt in deinen Erfolgen. Du kannst es dort zurückholen.')
     return zurueck('/lernen')
+
+
+def _zeile_zurueck(request: Request, fach: str = ''):
+    """Zurück dahin, wo die Zeile stand: in das Fach oder ins Archiv."""
+    from .shared import aktives_fach
+    if fach == 'archiv':
+        return zurueck('/lernen/archiv')
+    return zurueck(f'/lernen/{aktives_fach(request, fach or None)}')
+
+
+@router.get('/lernen/archiv', response_class=HTMLResponse)
+def lernen_archiv(request: Request):
+    """Archivierte Themen aller Fächer — der Reiter rechts neben dem letzten Fach."""
+    from ..services import learning_hub
+    themen = learning_hub.herkunft(sorted(
+        (t for t in learning_hub.archiv_themen() if t.get('gelöscht')),
+        key=lambda t: t.get('created_at') or '', reverse=True))
+    return render(request, 'lernen_archiv.html', themen=themen)
+
+
+@router.post('/lernen/{topic_id}/lernweg')
+def thema_lernweg(request: Request, topic_id: int, sichtbar: str = Form(''),
+                  fach: str = Form('')):
+    """Haken links: Thema im Lernweg zeigen (Haken) oder ausblenden."""
+    from ..services import learning_hub
+    learning_hub.thema_lernweg(topic_id, sichtbar == '1')
+    return _zeile_zurueck(request, fach)
+
+
+@router.post('/lernen/{topic_id}/teil/{part_id}/aktiv')
+def thema_teil_aktiv(request: Request, topic_id: int, part_id: int,
+                     aktiv: str = Form(''), fach: str = Form('')):
+    from ..services import learning_hub
+    learning_hub.teil_aktiv(topic_id, part_id, aktiv == '1')
+    return _zeile_zurueck(request, fach)
+
+
+@router.post('/lernen/{topic_id}/archivieren')
+def thema_archivieren(request: Request, topic_id: int, fach: str = Form('')):
+    from ..services import learning_hub
+    learning_hub.thema_loeschen(topic_id)
+    flash(request, 'Das Thema liegt jetzt im Archiv. Du kannst es dort zurückholen.')
+    return _zeile_zurueck(request, fach)
+
+
+@router.post('/lernen/{topic_id}/endgueltig-loeschen')
+def thema_endgueltig(request: Request, topic_id: int, fach: str = Form('')):
+    from ..services import learning_hub
+    learning_hub.thema_entfernen(topic_id)
+    flash(request, 'Das Thema ist gelöscht.')
+    return _zeile_zurueck(request, fach)
+
+
+@router.post('/lernen/{topic_id}/zurueckholen')
+def thema_zurueckholen(request: Request, topic_id: int, fach: str = Form('')):
+    from ..services import learning_hub
+    learning_hub.thema_zurueck(topic_id)
+    flash(request, 'Das Thema ist zurück in deiner Liste.')
+    return _zeile_zurueck(request, fach)
 
 
 @router.post('/lernstand/thema/{topic_id}/zurueck')

@@ -202,6 +202,9 @@ shell:
 
 dev: dev-stop
 	@KARO_DATA_DIR=$(DEV_DATA) KARO_DRIVE_DIR=$(DEV_DRIVE) \
+	  APIMaster_KEY="$$(grep '^APIMaster_KEY=' .env 2>/dev/null | cut -d= -f2-)" \
+	  LANGFUSE_PUBLIC_KEY="$$(grep '^LANGFUSE_PUBLIC_KEY=' .env 2>/dev/null | cut -d= -f2-)" \
+	  LANGFUSE_SECRET_KEY="$$(grep '^LANGFUSE_SECRET_KEY=' .env 2>/dev/null | cut -d= -f2-)" \
 	  nohup $(UVICORN) app.main:app --host 127.0.0.1 --port $(DEV_PORT) \
 	  > $(DEV_LOG) 2>&1 & \
 	  for i in $$(seq 1 60); do \
@@ -234,6 +237,14 @@ dev-reload: dev-stop
 # Wartet, bis der Port wirklich frei ist. Ein --reload-Aufseher braucht dafuer
 # mehrere Sekunden, und wer zu frueh startet, bekommt „address in use" und
 # einen Server, der es gar nicht erst wird.
+# Beobachtung: Prometheus + Grafana (http://127.0.0.1:3000, admin / karo)
+.PHONY: monitoring monitoring-stop
+monitoring:
+	docker compose -f docker-compose.monitoring.yml up -d
+	@echo "Grafana: http://127.0.0.1:3000  (admin / karo)"
+monitoring-stop:
+	docker compose -f docker-compose.monitoring.yml down
+
 dev-stop:
 	@lsof -ti:$(DEV_PORT) 2>/dev/null | xargs kill 2>/dev/null || true
 	@for i in $$(seq 1 50); do \

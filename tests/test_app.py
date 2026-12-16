@@ -11,6 +11,7 @@ und — der wichtigste — eine Erklärung, die vom Rechenweg der Schule abweich
 
 from __future__ import annotations
 
+import re
 import copy
 import json
 from base64 import b64encode
@@ -364,35 +365,34 @@ def test_ohne_einrichtung_fuehrt_alles_zum_setup(client):
     assert r.headers["location"] == "/setup"
 
 
-def test_einrichtung_ueber_devin(client, fake_llm, app_env):
-    """Ein einziger Weg: DEVIN_API_KEY aus der Umgebung, nichts in config.json."""
+def test_einrichtung_ueber_apimaster(client, fake_llm, app_env):
+    """Ein einziger Weg: APIMaster_KEY aus der Umgebung, nichts in config.json."""
     einrichten(client, fake_llm)
 
     roh = json.loads((app_env.data / "config.json").read_text())
-    assert roh["ai_provider"] == "devin"
+    assert roh["ai_provider"] == "apimaster"
     assert roh["setup_complete"] is True
     # Kein Schlüssel darf in der Konfigurationsdatei landen.
-    assert "test-devin-key" not in (app_env.data / "config.json").read_text()
+    assert "test-apimaster-key" not in (app_env.data / "config.json").read_text()
 
-    # Beim Einrichten wurde die Devin-API wirklich befragt (Zugangsprobe).
-    assert fake_llm.devin.probes >= 1
-    # Sessions werden erst bei echten Aufträgen angelegt — die Einrichtung
-    # legt keine an.
-    assert not fake_llm.devin.sessions
+    # Beim Einrichten wurde die APIMaster-API wirklich befragt (Zugangsprobe).
+    assert fake_llm.ai.probes >= 1
+    # Die Einrichtung stellt keine echten Anfragen — nur die Zugangsprobe.
+    assert not fake_llm.ai.completions
 
 
 def test_einrichtung_ohne_schluessel_meldet_den_fehlenden_weg(
         client, fake_llm, app_env, monkeypatch):
-    """Kein stiller Fallback: ohne DEVIN_API_KEY kommt eine klare Meldung."""
-    monkeypatch.delenv("DEVIN_API_KEY")
+    """Kein stiller Fallback: ohne APIMaster_KEY kommt eine klare Meldung."""
+    monkeypatch.delenv("APIMaster_KEY")
     seite = client.get("/setup")
     assert seite.status_code == 200
-    assert "DEVIN_API_KEY" in seite.text
+    assert "APIMaster_KEY" in seite.text
     r = client.post("/setup/credentials", data={
         "_csrf": csrf_from(seite.text),
         "learner_name": "Milena", "grade": "7", "subject": "Mathematik"})
     assert r.status_code == 400
-    assert "DEVIN_API_KEY" in r.text
+    assert "APIMaster_KEY" in r.text
     assert app_env.config.load().setup_complete is False
 
 
@@ -405,7 +405,7 @@ def test_abgelehnter_schluessel_wird_gemeldet(client, fake_llm):
         "_csrf": token, "learner_name": "Milena", "grade": "7",
         "subject": "Mathematik"})
     assert r.status_code == 400
-    assert "DEVIN_API_KEY" in r.text or "abgelehnt" in r.text
+    assert "APIMaster_KEY" in r.text or "abgelehnt" in r.text
 
 
 def test_einrichtung_verlangt_ein_passwort(client, fake_llm ):
@@ -425,7 +425,7 @@ def test_zugangsdaten_erscheinen_auf_keiner_seite(client, fake_llm ):
                  "/recherche", "/klassenarbeit"):
         r = client.get(pfad)
         assert r.status_code == 200, pfad
-        assert "test-devin-key" not in r.text, pfad
+        assert "test-apimaster-key" not in r.text, pfad
 
 
 # ==========================================================================
@@ -627,16 +627,21 @@ def test_authentifizierte_session_ohne_gueltige_rolle_wird_nie_eltern(
 # Vorbereitung / Messung — konsolidierte Eltern-Router (Phase 2)
 # ==========================================================================
 
+def _ohne_sprachziel(html: str) -> str:
+    """Der Sprachschalter nennt die aktuelle Adresse als Rücksprungziel."""
+    return re.sub(r"(/sprache/(?:de|en)\?ziel=)[^\"]*", r"\1", html)
+
+
 def test_vorbereitung_zeigt_dieselben_inhalte_wie_die_alten_seiten(
         client, fake_llm, app_env):
     einrichten(client, fake_llm)
     blatt_einlesen(client, fake_llm, app_env)
 
-    assert client.get("/vorbereitung").text == client.get("/wissen").text
-    assert (client.get("/vorbereitung/inhalte").text
-            == client.get("/themen").text)
-    assert (client.get("/vorbereitung/inhalte/sources").text
-            == client.get("/recherche").text)
+    assert _ohne_sprachziel(client.get("/vorbereitung").text) == _ohne_sprachziel(client.get("/wissen").text)
+    assert (_ohne_sprachziel(client.get("/vorbereitung/inhalte").text)
+            == _ohne_sprachziel(client.get("/themen").text))
+    assert (_ohne_sprachziel(client.get("/vorbereitung/inhalte/sources").text)
+            == _ohne_sprachziel(client.get("/recherche").text))
 
     # Schreibende Aktionen laufen wirklich durch dieselbe Logik: ein Thema,
     # das über /vorbereitung angelegt wird, taucht unter /themen auf.
@@ -644,7 +649,7 @@ def test_vorbereitung_zeigt_dieselben_inhalte_wie_die_alten_seiten(
     client.post("/vorbereitung/inhalte/neu",
                data={"_csrf": csrf_from(seite.text), "label": "Dreisatz",
                      "beschreibung": "Verhältnisse berechnen", "fach": "mathematik"})
-    assert "Dreisatz" in client.get("/themen").text
+    assert "Dreisatz" in _ohne_sprachziel(client.get("/themen").text)
 
 
 def _hauptinhalt(html: str) -> str:

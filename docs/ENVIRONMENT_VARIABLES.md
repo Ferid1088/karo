@@ -5,7 +5,7 @@ Drei Gruppen:
 1. **Pfade/Deployment** — wo Karo Daten ablegt und wie es deployed ist
 2. **Ops-Overrides** — `KARO_<OPS_FELD>` überschreibt `config.ops()`-Defaults
 3. **Provider-Schlüssel** — die Secret-Variable des in
-   `Config.ai_provider` gewählten KI-Anbieters (z. B. `DEVIN_API_KEY`)
+   `Config.ai_provider` gewählten KI-Anbieters (z. B. `APIMaster_KEY`)
 
 Alle Ops-Overrides sind in `docs/CONFIG.md` einzeln beschrieben; hier nur die
 Nicht-Ops-Variablen.
@@ -45,9 +45,9 @@ die Registry (`app/ai/registry.py`) kennt die Zuordnung.
 
 | Variable | Anbieter (`ai_provider`) | Pflicht | Secret | Verwendet in |
 |---|---|---|---|---|
-| `DEVIN_API_KEY` | `devin` (Default) | **ja**, wenn aktiv | **ja** | `app/ai/providers/devin.py`, `docker-compose.yml`, `.env.example` |
+| `APIMaster_KEY` | `apimaster` (Default) | **ja**, wenn aktiv | **ja** | `app/ai/providers/apimaster.py`, `docker-compose.yml`, `.env.example` |
+| `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` | optional | nein (leer = Langfuse aus) | **ja** | `app/observability/langfuse.py`, `docker-compose.yml`, `.env.example` |
 | `OPENROUTER_API_KEY` | `openrouter` | **ja**, wenn aktiv | **ja** | `app/ai/providers/openrouter.py`, `docker-compose.yml` |
-| `KARO_AI_OPENROUTER_MODEL` | `openrouter` | **ja**, wenn aktiv | nein | Ops-Override: Modellname, siehe `docs/CONFIG.md` |
 
 Alle werden ausschließlich aus der Umgebung gelesen und nie in
 `config.json` gespeichert.
@@ -81,7 +81,7 @@ Fallback.
 
 ## Secrets
 
-Provider-Schlüssel (`DEVIN_API_KEY`, `OPENROUTER_API_KEY`) stehen **nur**
+Provider-Schlüssel (`APIMaster_KEY`, `OPENROUTER_API_KEY`) stehen **nur**
 in der Umgebung. Die übrigen Secrets liegen in
 `/data/config.json`: `curriculum_key`, `app_password_*`, `child_password_*`,
 und `/data/session.key` für die Session-Signatur.

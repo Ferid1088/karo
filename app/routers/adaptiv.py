@@ -108,8 +108,12 @@ def _grade_gate(request: Request, concept: dict, thema: str, topic_id: int | Non
     info = grade_guidance.guidance(concept, ctx['sitzung_base'], topic_id, thema)
     if not info['mismatch'] or info['acknowledged']:
         return None
+    # `thema` kann der Titel einer Grundlage sein (Voraussetzung), das Thema
+    # selbst heisst dann anders — fuer die Aenderungspruefung zaehlt dessen Name.
+    thema_aktuell = _topic(request, str(topic_id or ''))
     token = _grade_signer().dumps(dict(key=info['key'], concept_id=concept['id'],
-        topic_id=topic_id, thema=thema, area=ctx['sitzung_base'], csrf=request.session.get('csrf')))
+        topic_id=topic_id, thema=thema, area=ctx['sitzung_base'], csrf=request.session.get('csrf'),
+        topic_label=(thema_aktuell or {}).get('label')))
     return render(request, 'learning_grade_warning.html', guidance=info, confirmation=token, **ctx)
 
 
@@ -129,7 +133,8 @@ def klasse_bestaetigen(request: Request, confirmation: str = Form('')):
     concept = store.konzept(proof['concept_id'])
     if not concept or not concept.get('aktiv') or not concept.get('geprueft_am'):
         raise HTTPException(409, 'Die Lernreihe muss erneut geprüft werden.')
-    if topic and (topic['label'] != proof['thema'] or topic['subject'] != concept['fach']):
+    if topic and (topic['label'] != proof.get('topic_label', proof['thema'])
+                  or topic['subject'] != concept['fach']):
         raise HTTPException(409, 'Das Thema wurde geändert. Bitte öffne es erneut.')
     info = grade_guidance.guidance(concept, ctx['sitzung_base'], (topic or {}).get('id'), proof['thema'])
     if proof['key'] != info['key']:

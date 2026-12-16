@@ -17,7 +17,7 @@ WURZEL = pathlib.Path(__file__).resolve().parent.parent
 
 # Seiten des Klassenarbeitsbereichs — plus deren Basis und die exam-Partials.
 KLASSENARBEIT_TEMPLATES = [
-    "exam_base.html", "klassenarbeit_neu.html", "klassenarbeit_detail.html",
+    "exam_base.html", "_klassenarbeit_form.html", "klassenarbeit_detail.html",
     "klassenarbeit_kalender.html", "klassenarbeit_kind.html",
     "klassenarbeit_einstufung.html", "klassenarbeit_material.html",
     "exam_simulation.html", "exam_rehearsal.html",
@@ -48,8 +48,8 @@ def test_kein_template_erbt_learning_base_versehentlich():
     nie von einer Seite, die unter /klassenarbeit gerendert wird. Die
     geteilten Sitzungs-Templates (adaptiv_*, learning_unavailable,
     learning_grade_warning) erben sie nicht: sie nehmen `basis` entgegen."""
-    lernseiten = {"learning_new.html", "learning_topic_intro.html",
-                  "learning_upload.html", "lernen_start.html",
+    lernseiten = {"learning_topic_intro.html",
+                  "learning_upload.html", "lernen_start.html", "lernen_archiv.html",
                   "material_pruefen.html", "dashboard.html"}
     erbt = re.compile(r"extends\s+['\"]learning_base")
     for pfad in (WURZEL / "app/templates").glob("*.html"):

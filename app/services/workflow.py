@@ -406,7 +406,7 @@ def offene_schritte():
     """Alle offenen Lernschritte, dringlichste zuerst — fuer die Uebersichten
     unter /lernen und /eltern sowie als Basis fuer `get_next_action()`."""
     from . import learning_hub
-    personal_ids = {t['id'] for t in learning_hub.personal_topics()}
+    personal_ids = {t['id'] for t in learning_hub.personal_topics(lernweg_only=True)}
     themen = [t for t in topics.liste(topics.AKTIV) if t['id'] in personal_ids]
     themen.sort(key=lambda t: (FLAG_ORDER.index(t['flag']), t['sort']))
     quizze = quizzes.offene()
@@ -452,7 +452,7 @@ def offene_schritte():
     return themen, schritte, reviews
 
 
-def render_lernen_uebersicht(request: Request, fach: str | None = None):
+def render_lernen_uebersicht(request: Request, fach: str | None = None, neu_offen: bool = False):
     """Die Themen eines Fachs (/lernen/<fach>) — auch der Einstiegspunkt fuer
     /lernzyklus (Index), damit der Lernzyklus-Router nicht dashboard.py's
     Routen-Funktion direkt aufrufen muss.
@@ -463,19 +463,25 @@ def render_lernen_uebersicht(request: Request, fach: str | None = None):
     from . import learning_hub
     from ..routers.shared import aktives_fach
     fach = aktives_fach(request, fach or request.query_params.get('fach'))
-    themen = learning_hub.personal_topics(fach)
+    themen = learning_hub.teile_anhaengen(learning_hub.herkunft(
+        sorted(learning_hub.personal_topics(fach),
+               key=lambda t: t.get('created_at') or '', reverse=True)))
+    learning_hub.teile_nachholen(themen)
     query = request.query_params.get('q', '').strip()
     status = request.query_params.get('status', '')
     selected = [t for t in themen if query.casefold() in t['label'].casefold()
                 and (not status or t['learning_status'] == status)]
-    next_topic = next((t for t in themen if t['learning_status'] == 'bearbeitung'), None)
-    next_topic = next_topic or next((t for t in themen if t['learning_status'] == 'neu'), None)
+    im_weg = [t for t in themen if not t.get('journey_hidden')]
+    next_topic = next((t for t in im_weg if t['learning_status'] == 'bearbeitung'), None)
+    next_topic = next_topic or next((t for t in im_weg if t['learning_status'] == 'neu'), None)
     return render(request, 'lernen_start.html', themen=selected, alle_themen=themen,
                   reviews=offene_schritte()[2],
                   query=query, fach=fach, status=status, next_topic=next_topic,
                   safe_count=sum(t['learning_status'] == 'sicher' for t in themen),
                   active_count=sum(t['learning_status'] == 'bearbeitung' for t in themen),
-                  nachfrage=request.query_params.get('weg', ''))
+                  nachfrage=request.query_params.get('weg', ''),
+                  neu_offen=neu_offen, katalog=learning_hub.catalog(fach),
+                  vorschlaege=[t for t in themen if not status or t['learning_status'] == status][:30])
 
 
 def _schritt_kategorie(schritt: dict) -> str:

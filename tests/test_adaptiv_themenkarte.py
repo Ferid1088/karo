@@ -38,7 +38,10 @@ def test_jede_karte_hat_einen_aktiven_knopf(client, fake_llm,
     seite = client.get("/lernen?status=neu").text
 
     assert seite.count('action="/lernen/adaptiv/start"') == 2
-    assert "disabled" not in seite
+    # Kein abgeblendeter Knopf (die Platzhalter-Option im Pop-up „Neues Thema"
+    # ist kein Knopf).
+    import re
+    assert not re.search(r"<button[^>]*\bdisabled", seite)
     assert 'value="Brüche kürzen"' in seite
     assert 'value="Würfel: Volumen"' in seite
 
@@ -134,9 +137,9 @@ def test_der_knopf_traegt_die_handlungsfarbe(client, fake_llm,
     seite = client.get("/lernen?status=neu").text
 
     assert 'aria-label="Starten: Brüche addieren und subtrahieren"' in seite
-    assert 'class="topics-start"' in seite
+    assert 'class="topic-row-start"' in seite
     css = client.get('/static/meine-themen.css').text
-    assert '.topics-start' in css
+    assert '.topic-row-start' in css
 
 
 def test_die_lektionszeile_traegt_keine_eigene_gestaltung(client, fake_llm,

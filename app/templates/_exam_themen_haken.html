@@ -1,0 +1,27 @@
+{# Themen eines Plans zum Ein-/Abwählen. Erwartet: e (Klassenarbeit), weiter (Rücksprung). #}
+{% if e.themen_haken %}
+<details class="exam-themen-drop">
+  <summary>
+    <span>Themen</span>
+    <small>{{ e.topics|length }} von {{ e.themen_haken|length }} im Lernplan</small>
+  </summary>
+  <ul class="exam-themen-liste">
+    {% for t in e.themen_haken %}
+    <li class="{{ 'aus-blatt' if t.aus_blatt else 'eingetragen' }}{{ '' if t.lernplan_aktiv else ' abgewaehlt' }}">
+      <form method="post" action="/klassenarbeit/{{ e.id }}/thema/{{ t.id }}/lernplan">
+        {{ csrf_input() }}
+        <input type="hidden" name="weiter" value="{{ weiter }}">
+        <input type="hidden" name="aktiv" value="{{ '0' if t.lernplan_aktiv else '1' }}">
+        <label>
+          <input type="checkbox" {{ 'checked' if t.lernplan_aktiv }} onchange="this.form.submit()"
+                 aria-label="„{{ t.label }}“ im Lernplan">
+          <span class="exam-thema-name">{{ t.label }}</span>
+        </label>
+        <small>{{ t.hinzugefuegt }}</small>
+        <noscript><button type="submit" class="quiet">Übernehmen</button></noscript>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+</details>
+{% endif %}

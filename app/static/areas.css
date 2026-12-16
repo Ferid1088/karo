@@ -561,3 +561,10 @@
 .kopf-post:hover { background: var(--ink-soft); }
 .kopf-post svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .kopf-post-zahl { position: absolute; top: -3px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: var(--bad, #e11d48); color: #fff; font: 800 .72rem/20px system-ui, sans-serif; text-align: center; box-shadow: 0 0 0 2px var(--surface); }
+
+/* Sprachschalter EN | DE in der Kopfzeile: die aktive Sprache ist hell. */
+.sprach-schalter { display: inline-flex; border: 1px solid currentColor; border-radius: 999px; overflow: hidden; font-size: .78rem; font-weight: 700; letter-spacing: .04em; line-height: 1; opacity: .95; }
+.sprach-schalter a { padding: .42rem .65rem; text-decoration: none; color: inherit; opacity: .6; }
+.sprach-schalter a:hover { opacity: 1; }
+.sprach-schalter a[aria-current="true"] { opacity: 1; background: #fff; color: #3b2a7a; }
+[data-ui-area="parent"] .sprach-schalter a[aria-current="true"] { color: #1f2a44; }
