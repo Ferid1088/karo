@@ -568,3 +568,6 @@
 .sprach-schalter a:hover { opacity: 1; }
 .sprach-schalter a[aria-current="true"] { opacity: 1; background: #fff; color: #3b2a7a; }
 [data-ui-area="parent"] .sprach-schalter a[aria-current="true"] { color: #1f2a44; }
+/* Ohne Kopfzeile: frei oben rechts, mit eigener Farbe (der Hintergrund ist unbekannt). */
+.sprach-schalter--frei { position: fixed; top: .6rem; right: .6rem; z-index: 60; background: #fff; color: #4a2fb0; border: 2px solid #6d4adf; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+.sprach-schalter--frei a[aria-current="true"] { background: #6d4adf; color: #fff; }

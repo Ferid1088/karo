@@ -64,10 +64,12 @@ class RequestObservability:
             if begonnen[0]:
                 raise      # Antwort laeuft schon — nur noch melden
             try:
+                from .. import i18n
                 await HTMLResponse(
-                    "<h1>Etwas ist schiefgelaufen.</h1><p>Der Fehler wurde "
-                    "festgehalten. Bitte einmal neu laden — haelt es an, "
-                    "meldet die Elternansicht es.</p>",
+                    i18n.seite_fuer_scope(
+                        "<h1>Etwas ist schiefgelaufen.</h1><p>Der Fehler wurde "
+                        "festgehalten. Bitte einmal neu laden — haelt es an, "
+                        "meldet die Elternansicht es.</p>", 500, scope),
                     status_code=500)(scope, receive, sende)
             except Exception:
                 pass

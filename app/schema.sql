@@ -536,3 +536,15 @@ CREATE TABLE IF NOT EXISTS ui_pref (
     value      TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+
+-- Übersetzungen deutscher Seitentexte (nur bei gewählter Sprache ≠ Deutsch).
+-- Reiner Zwischenspeicher: kann jederzeit geleert werden, die Seite zeigt dann
+-- wieder Deutsch, bis neu übersetzt ist.
+CREATE TABLE IF NOT EXISTS uebersetzung (
+    sprache    TEXT NOT NULL,
+    de_hash    TEXT NOT NULL,
+    de         TEXT NOT NULL,
+    uebersetzt TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (sprache, de_hash)
+);

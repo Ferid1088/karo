@@ -173,6 +173,7 @@ def app_env(tmp_path, monkeypatch):
     monkeypatch.setenv("KARO_CURATED_SLICES_ENABLED", "0")
     # Unterthemen im Hintergrund erzeugen: nur die Tests, die es prüfen, schalten es an.
     monkeypatch.setenv("KARO_TOPIC_TEILE_AUTO", "0")
+    monkeypatch.setenv("KARO_SEITEN_KI_UEBERSETZUNG", "0")   # kein Modellaufruf beim Anzeigen
 
     for name in [m for m in list(sys.modules) if m.startswith("app")]:
         del sys.modules[name]

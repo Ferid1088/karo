@@ -46,6 +46,19 @@ class AIResult:
     call_id: int
 
 
+def _prompt(name: str) -> str:
+    from ..prompttexte import p
+    return p("client.md", name)
+
+
+def _englisch() -> bool:
+    try:
+        from ..i18n import aktuelle_sprache
+        return aktuelle_sprache() == "en"
+    except Exception:  # noqa: BLE001
+        return False
+
+
 class AIClient:
     """Fassade. Kennt den Adapter und entscheidet nach der Konfiguration."""
 
@@ -95,6 +108,8 @@ class AIClient:
         Hash, nicht ihr Inhalt.
         """
         begonnen = time.monotonic()
+        if _englisch():
+            system = (system + "\n\n" if system else "") + _prompt("ENGLISCH")
         request = AIRequest(purpose=purpose, user_prompt=prompt,
                             system_prompt=system, schema=schema,
                             max_output_tokens=max_tokens,

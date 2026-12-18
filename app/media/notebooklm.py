@@ -55,6 +55,7 @@ from pathlib import Path
 from typing import Callable
 
 from .. import config
+from ..prompttexte import p as _p
 
 log = logging.getLogger("karo.notebooklm")
 
@@ -584,10 +585,7 @@ def erzeugen(titel: str, folien: list[dict], quellen_text: str,
         if abgebrochen():
             raise Abgebrochen("Von Hand abgebrochen.")
 
-        beschreibung = (
-            f"Erkläre kindgerecht und klar auf Deutsch: {titel}. "
-            "Nutze ausschließlich die bereitgestellte Quelle, erfinde nichts hinzu."
-        )
+        beschreibung = _p("notebooklm.md", "ERZEUGEN_BESCHREIBUNG", titel=titel)
         status = _mit_wiederholung(
             "Video erzeugen",
             lambda: _run_abbrechbar(

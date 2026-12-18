@@ -423,17 +423,14 @@ def teile_vorschlagen(topic_id: int) -> int:
     """
     from .. import config, pii, prompts
     from ..ai.client import AIClient
+    from ..prompttexte import p as _p
     topic = topics.get(_personal_id(topic_id))
     cfg = config.load_safe()
     antwort = AIClient.from_config(cfg).complete(
         purpose="thema_teile", schema=TEILE_SCHEMA, system=prompts.SYSTEM,
-        prompt=("Ein Schulkind (Klasse " f"{cfg.learner_grade}) lernt das Thema "
-                f"„{pii.scrub(topic['label'], cfg.learner_name)[:200]}“ im Fach "
-                f"{faecher.NAMEN.get(topic['subject'], topic['subject'])}.\n"
-                "Zerlege es in 3 bis 6 Unterthemen, die man einzeln lernen kann, "
-                "in sinnvoller Lernreihenfolge. Kurze Stichworte in der Sprache "
-                "des Themas, keine ganzen Sätze. Nur Unterthemen, die wirklich "
-                "zu diesem Thema gehören — erfinde nichts dazu."))
+        prompt=_p("learning_hub.md", "TEILE_VORSCHLAGEN", klasse=cfg.learner_grade,
+                  thema=pii.scrub(topic['label'], cfg.learner_name)[:200],
+                  fach=faecher.NAMEN.get(topic['subject'], topic['subject'])))
     vorhanden = {x['label'].casefold() for x in db.q(
         "SELECT label FROM topic_part WHERE topic_id=?", topic['id'])}
     neu = []

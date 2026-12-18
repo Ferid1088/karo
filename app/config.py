@@ -62,6 +62,18 @@ class Config:
     #: Qualität vergleichen: apimaster.ai/api/pricing.
     ai_model: str = "glm-5.3-flash"
 
+    # --- Kinder-Chat („Ich habe eine andere Frage“) -------------------------
+    #: Eigener Anbieter und eigenes Modell für den Chat. Leer = wie die
+    #: allgemeinen KI-Aufrufe (ai_provider / ai_model). Auf ein lokales Modell
+    #: umstellen heisst: "chat_provider": "lokal", "chat_model": "<Modellname>"
+    #: in config.json — Adresse siehe `ai_lokal_base_url` (docs/CONFIG.md).
+    chat_aktiv: bool = True
+    chat_provider: str = ""
+    chat_model: str = ""
+    #: Unter Antworten einen Link „Erklärvideo ansehen“ zeigen (Suche, nie ein
+    #: vom Modell erfundener Videolink — siehe `chat_video_url`).
+    chat_video_links: bool = True
+
     # Optionaler zentraler Inhaltsdienst. Kein stiller KI-Fallback bei Ausfall.
     curriculum_url: str = ""
     curriculum_key: str = ""
@@ -456,6 +468,22 @@ class Ops:
     #: hier steht nur der Override-Haken.
     ai_openrouter_base_url: str = ""
     ai_apimaster_base_url: str = ""
+    #: Lokales Modell (Ollama, LM Studio, llama.cpp …) mit der gängigen Chat-Schnittstelle.
+    #: Läuft Karo im Docker, ist der Rechner `http://host.docker.internal:11434/v1`.
+    ai_lokal_base_url: str = "http://127.0.0.1:11434/v1"
+
+    # --- Kinder-Chat ----------------------------------------------------------
+    #: So lang darf eine Frage des Kindes höchstens sein (Zeichen).
+    chat_frage_max_zeichen: int = 300
+    #: Höchstens so viele Fragen pro Stunde — schützt Kosten und Aufmerksamkeit.
+    chat_max_fragen_pro_stunde: int = 30
+    #: Obergrenze der Antwortlänge (Tokens). Kinder lesen kurze Antworten.
+    chat_max_tokens: int = 900
+    seiten_ki_uebersetzung: bool = True     # deutsche Reste bei Sprache EN mit dem Modell übersetzen
+    #: Wohin der Videolink führt. `{suche}` wird durch die (geprüfte) Suche
+    #: ersetzt, z. B. „Prisma Volumen Mathematik Klasse 7 erklärt für Kinder“.
+    #: Hier lässt sich eine andere Seite oder ein Kanal eintragen.
+    chat_video_url: str = "https://www.youtube.com/results?search_query={suche}"
     llm_default_max_tokens: int = 8_192
     #: Ad-hoc-Fachprüfung beim Themeneinlesen.
     llm_fach_max_tokens: int = 64
@@ -670,10 +698,13 @@ def _ops_validate(o: "Ops") -> None:
         probleme.append("paket_max_bild_bytes > paket_max_bytes")
     if o.jobs_defer_min_seconds > o.jobs_defer_max_seconds:
         probleme.append("jobs_defer_min_seconds > jobs_defer_max_seconds")
-    for feld in ("ai_openrouter_base_url", "ai_apimaster_base_url", "langfuse_host"):
+    for feld in ("ai_openrouter_base_url", "ai_apimaster_base_url",
+                 "ai_lokal_base_url", "chat_video_url", "langfuse_host"):
         wert = getattr(o, feld)
         if wert and not wert.startswith(("https://", "http://")):
             probleme.append(f"{feld} muss eine http(s)-URL sein")
+    if "{suche}" not in o.chat_video_url:
+        probleme.append("chat_video_url muss {suche} enthalten")
     if o.ai_poll_seconds > o.jobs_defer_max_seconds:
         probleme.append(
             "ai_poll_seconds > jobs_defer_max_seconds — gestellte Aufträge "

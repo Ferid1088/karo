@@ -1,16 +1,17 @@
 """Two strictly scoped HTTP journeys using the same checked teaching engine."""
 from __future__ import annotations
 
+import json
 from urllib.parse import urlencode
 from itsdangerous import URLSafeTimedSerializer, BadSignature
 from fastapi import APIRouter, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 
 from .. import config, faecher, topics, db
 from ..adaptiv import (erzeugung, lektionen, protokoll,
                       sitzung as zustand, store, unterricht, wiederholung)
 from ..services import learning_hub, grade_guidance
-from .shared import flash, render, zurueck
+from .shared import companion_name, flash, render, zurueck
 
 router = APIRouter(prefix="/lernen/adaptiv", tags=["adaptiv"])
 exam_router = APIRouter(prefix="/klassenarbeit/{exam_id}/lernen", tags=["exam-learning"])
@@ -94,9 +95,15 @@ def _zeige(request: Request, sitzung: dict) -> HTMLResponse:
              "voraussetzung_zurueck": 5, "voraussetzung_geschafft": 6,
              "wiederholung_waehlen": 6, "geschafft": 6, "begleitung": 5}
     step = steps.get(screen["art"], 5 if sitzung.get("phase") == "INDEPENDENT_TASK" else 4)
+    from ..chat import texte as chat_texte
+    chat_aktiv = config.load_safe().chat_aktiv
     return render(request, "adaptiv.html", sitzung=sitzung, schirm=screen,
                   bereich_titel=entry.get("thema_text") or concept.get("label", "Dein Thema"),
-                  bereich_schritt=step, **ctx)
+                  bereich_schritt=step, chat_aktiv=chat_aktiv,
+                  chat_fach=faecher.name(concept.get("fach")),
+                  chat_beispiele=chat_texte.beispielfragen() if chat_aktiv else [],
+                  chat_fehler=chat_texte.laden().get("FEHLER", "") if chat_aktiv else "",
+                  chat_max=config.ops().chat_frage_max_zeichen, **ctx)
 
 
 def _grade_signer():
@@ -568,6 +575,40 @@ def wiederholung_termin(request: Request, wid: int, tage: str = Form("")):
                             child_key=eintrag["child_key"])
         flash(request, "Der Termin steht in deinem Tag.")
     return zurueck("/")
+
+
+@router.post("/frage")
+@exam_router.post("/frage")
+def kinder_chat(request: Request, frage: str = Form(""), verlauf: str = Form(""),
+                bildschirm: str = Form("")):
+    """„Ich habe eine andere Frage“: der Chat der Lernseite.
+
+    Fach, Klasse und Thema stammen aus der laufenden Lernrunde — das Kind kann
+    sie nicht ändern. Antwort immer als JSON, auch bei Fehlern: die Seite zeigt
+    dann einen freundlichen Text und bleibt benutzbar.
+    """
+    from ..chat import kinderchat, kontext, texte
+    if not config.load_safe().chat_aktiv:
+        return JSONResponse({"art": "fehler", "text": texte.laden().get("FEHLER", "")})
+    sitzung = _laufende(request)
+    if sitzung is None:
+        raise HTTPException(404, "Es läuft gerade keine Lernrunde.")
+    konzept = store.konzept(sitzung["konzept_id"]) or {}
+    eingabe = store.eingabe(sitzung.get("eingabe_id")) or {}
+    try:
+        gespraech = json.loads(verlauf) if verlauf else []
+    except ValueError:
+        gespraech = []
+    cfg = config.load_safe()
+    antwort = kinderchat.frage_beantworten(
+        frage, klasse=config.load_safe().learner_grade,
+        fach=faecher.name(konzept.get("fach")), fach_schluessel=konzept.get("fach") or "",
+        thema=eingabe.get("thema_text") or konzept.get("label") or "dein Thema",
+        verlauf=gespraech, begleiter=companion_name(request),
+        kontext=kontext.zusammenfassung(
+            sitzung_id=sitzung["id"], exam_id=_context(request)["bereich_exam_id"],
+            bildschirm=bildschirm, learner_name=cfg.learner_name))
+    return antwort.als_dict()
 
 
 @router.post("/puls")

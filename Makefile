@@ -205,6 +205,7 @@ dev: dev-stop
 	  APIMaster_KEY="$$(grep '^APIMaster_KEY=' .env 2>/dev/null | cut -d= -f2-)" \
 	  LANGFUSE_PUBLIC_KEY="$$(grep '^LANGFUSE_PUBLIC_KEY=' .env 2>/dev/null | cut -d= -f2-)" \
 	  LANGFUSE_SECRET_KEY="$$(grep '^LANGFUSE_SECRET_KEY=' .env 2>/dev/null | cut -d= -f2-)" \
+	  YOUTUBE_API_KEY="$$(grep '^YOUTUBE_API_KEY=' .env 2>/dev/null | cut -d= -f2-)" \
 	  nohup $(UVICORN) app.main:app --host 127.0.0.1 --port $(DEV_PORT) \
 	  > $(DEV_LOG) 2>&1 & \
 	  for i in $$(seq 1 60); do \

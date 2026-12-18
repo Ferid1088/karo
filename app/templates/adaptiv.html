@@ -388,13 +388,216 @@
   {% if h.erklaer_mehr.visualisierung %}{{ komponente(h.erklaer_mehr.visualisierung) }}{% endif %}
 </details>
 {% endif %}
-{% if h.faq %}
-<details class="card disclosure">
+{% if h.faq or chat_aktiv %}
+<details class="card disclosure" id="andere-frage">
   <summary>Ich habe eine andere Frage</summary>
   {% for eintrag in h.faq %}
   <p><strong>{{ eintrag.schluessel }}</strong><br>{{ eintrag.text }}</p>
   {% for bild in eintrag.bilder %}{{ streifen(bild[1], bild[2], bild[0]) }}{% endfor %}
   {% endfor %}
+  {% if chat_aktiv %}
+  {#- Kinder-Chat (bewusst kein <form>: die Hilfe ändert nichts am Lernzustand): Antworten kommen vom Server (Fach, Klasse und Thema stehen
+      dort fest). Texte der Seite stehen hier, die des Modells in
+      app/prompt_texte/kinder_chat.md. Die Antwort wird nur als Text gesetzt. -#}
+  <section class="kchat" aria-labelledby="kchat-titel">
+    <h3 id="kchat-titel">Frag {{ companion_name }}</h3>
+    <p class="kchat-hinweis">Ich helfe dir bei {{ chat_fach }}. Schreib mir deine Frage.</p>
+    <div hidden id="kchat-labels">
+      <span data-k="schritte">So geht's</span><span data-k="beispiel">Beispiel</span>
+      <span data-k="merke">Merk dir</span><span data-k="videos">Videos auf Deutsch dazu</span>
+    </div>
+    <div class="kchat-verlauf" id="kchat-verlauf" role="log" aria-live="polite"></div>
+    <div class="kchat-chips" id="kchat-chips">
+      {% for b in chat_beispiele %}<button type="button" class="ghost kchat-chip">{{ b }}</button>{% endfor %}
+    </div>
+    <div class="kchat-form" id="kchat-form" role="group" aria-label="Frage an {{ companion_name }}">
+      <label class="kchat-label" for="kchat-feld">Deine Frage</label>
+      <textarea id="kchat-feld" rows="2" maxlength="{{ chat_max }}"
+                placeholder="Schreib hier …" enterkeyhint="send"></textarea>
+      <div class="kchat-zeile">
+        <span class="kchat-zaehler" id="kchat-zaehler" aria-hidden="true">0 / {{ chat_max }}</span>
+        <button type="button" id="kchat-senden">Fragen</button>
+      </div>
+    </div>
+  </section>
+  <style>
+  .kchat{margin-top:1rem;border-top:2px dashed var(--border,#c9bdf0);padding-top:.75rem}
+  .kchat h3{margin:0 0 .2rem}
+  .kchat-hinweis{margin:.1rem 0 .6rem}
+  .kchat-verlauf{display:flex;flex-direction:column;gap:.5rem;max-height:30rem;overflow:auto;position:relative}
+  .kchat-blase{padding:.6rem .8rem;border-radius:1rem;max-width:92%;line-height:1.45;
+    overflow-wrap:anywhere;white-space:pre-wrap}
+  .kchat-kind{align-self:flex-end;background:var(--accent,#7c5cff);color:#fff;border-bottom-right-radius:.25rem}
+  .kchat-karo{align-self:flex-start;background:#fff;border:2px solid var(--border,#c9bdf0);border-bottom-left-radius:.25rem}
+  .kchat-karo.leise{opacity:.75;font-style:italic}
+  .kchat-karo.strukt{white-space:normal;display:flex;flex-direction:column;gap:.55rem;max-width:100%}
+  .kchat-titel{font-weight:700;font-size:1.1rem;margin:0}
+  .kchat-kurz{margin:0;font-size:1.05rem}
+  .kchat-box{border-radius:.8rem;padding:.5rem .7rem;background:#f6f2ff}
+  .kchat-box h4{margin:0 0 .25rem;font-size:.85rem;letter-spacing:.03em;text-transform:uppercase;opacity:.8}
+  .kchat-box ol{margin:0;padding-left:1.3rem}
+  .kchat-box li{margin:.2rem 0}
+  .kchat-box p{margin:0}
+  .kchat-merke{background:#fff6d6;border:2px solid #f0d56a}
+  .kchat-merke h4::before{content:"💡 "}
+  .kchat-schritte h4::before{content:"👣 "}
+  .kchat-beispiel h4::before{content:"✏️ "}
+  .kchat-bildbox{background:#fff;border:2px solid var(--border,#c9bdf0);border-radius:.8rem;padding:.4rem;text-align:center}
+  .kchat-bild{width:100%;max-width:18rem;height:auto}
+  .kchat-bild .kb-f{fill:var(--accent,#7c5cff);fill-opacity:.55;stroke:var(--accent,#7c5cff);stroke-width:1.5}
+  .kchat-bild .kb-l{fill:none;stroke:var(--accent,#7c5cff);stroke-width:1.5}
+  .kchat-bild .kb-z{fill-opacity:.35;stroke:#fff;stroke-width:1.5}
+  .kchat-bild .kb-o{fill-opacity:.3}.kchat-bild .kb-m{fill-opacity:.55}.kchat-bild .kb-d{fill-opacity:.8}
+  .kchat-bild .kb-g{stroke:#fff;stroke-width:1;stroke-opacity:.8}
+  .kchat-bild .kb-a{stroke:var(--accent,#7c5cff);stroke-width:2}
+  .kchat-bild .kb-s{stroke-dasharray:5 4}
+  .kchat-bild .kb-t{font-size:13px;font-weight:700;fill:currentColor}
+  .kchat-videos{background:#ffeef0;border:2px solid #f0a0a8}
+  .kchat-videos h4::before{content:"🎬 "}
+  .kchat-video-zeile{margin:.3rem 0}
+  .kchat-video{font-weight:700;color:#8a1020;text-decoration:underline}
+  .kchat-video::before{content:"▶ "}
+  .kchat-video-kanal{font-size:.85rem;opacity:.8}
+  .kchat-chips{display:flex;flex-wrap:wrap;gap:.4rem;margin:.6rem 0}
+  .kchat-chip{font-size:.95rem;padding:.4rem .75rem;border-radius:999px}
+  .kchat-form{margin:.4rem 0 0}
+  .kchat-label{position:absolute;left:-9999px}
+  .kchat textarea{width:100%;min-height:3.4rem;font-size:1.05rem;border-radius:.8rem;resize:vertical}
+  .kchat-zeile{display:flex;justify-content:space-between;align-items:center;gap:.6rem;margin-top:.4rem}
+  .kchat-zaehler{font-size:.85rem;opacity:.7}
+  .kchat-zeile button{min-width:7rem;font-size:1.05rem}
+  </style>
+  <script>
+  (function () {
+    var ziel = {{ (sitzung_base ~ '/frage?sitzung=' ~ sitzung.id)|tojson }};
+    var feld = {{ csrf_field|tojson }}, wert = {{ csrf|tojson }};
+    var form = document.getElementById('kchat-form');
+    if (!form) return;
+    var eingabe = document.getElementById('kchat-feld');
+    var senden = document.getElementById('kchat-senden');
+    var liste = document.getElementById('kchat-verlauf');
+    var zaehler = document.getElementById('kchat-zaehler');
+    var chips = document.getElementById('kchat-chips');
+    var MAX = {{ chat_max }};
+    var verlauf = [], wartet = false;
+    var FEHLER = {{ chat_fehler|tojson }};
+
+    function blase(text, art) {
+      var b = document.createElement('div');
+      b.className = 'kchat-blase ' + art;
+      b.textContent = text;
+      liste.appendChild(b);
+      liste.scrollTop = liste.scrollHeight;
+      return b;
+    }
+    function label(k) {
+      var e = document.querySelector('#kchat-labels [data-k="' + k + '"]');
+      return e ? e.textContent : k;
+    }
+    function el(tag, klasse, text) {
+      var e = document.createElement(tag);
+      if (klasse) e.className = klasse;
+      if (text) e.textContent = text;
+      return e;
+    }
+    function box(klasse, k) {
+      var b = el('div', 'kchat-box ' + klasse);
+      b.appendChild(el('h4', '', label(k)));
+      return b;
+    }
+    // Antworten kommen gegliedert vom Server. Texte nur als Text; das Bild ist
+    // ein vom Server aus Zahlen gezeichnetes SVG (siehe app/chat/bilder.py).
+    function zeige(blasenEl, d) {
+      blasenEl.className = 'kchat-blase kchat-karo';
+      blasenEl.textContent = '';
+      if (d.art !== 'antwort') { blasenEl.textContent = d.text || FEHLER; return; }
+      blasenEl.className += ' strukt';
+      if (d.titel) blasenEl.appendChild(el('p', 'kchat-titel', d.titel));
+      blasenEl.appendChild(el('p', 'kchat-kurz', d.text));
+      if (d.bild_svg) {
+        var bb = el('div', 'kchat-bildbox');
+        bb.innerHTML = d.bild_svg;
+        blasenEl.appendChild(bb);
+      }
+      if (d.schritte && d.schritte.length) {
+        var sb = box('kchat-schritte', 'schritte'), ol = el('ol');
+        d.schritte.forEach(function (t) { ol.appendChild(el('li', '', t)); });
+        sb.appendChild(ol); blasenEl.appendChild(sb);
+      }
+      if (d.beispiel) {
+        var eb = box('kchat-beispiel', 'beispiel');
+        eb.appendChild(el('p', '', d.beispiel)); blasenEl.appendChild(eb);
+      }
+      if (d.merke) {
+        var mb = box('kchat-merke', 'merke');
+        mb.appendChild(el('p', '', d.merke)); blasenEl.appendChild(mb);
+      }
+      if (d.videos && d.videos.length) {
+        var vb = box('kchat-videos', 'videos');
+        vb.querySelector('h4').textContent = label('videos');
+        d.videos.forEach(function (v) {
+          if (!/^https:\/\/(www\.)?youtube\.com\//.test(v.url)) return;
+          var a = el('a', 'kchat-video', v.titel);
+          a.href = v.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+          var k = el('span', 'kchat-video-kanal', v.kanal ? ' · ' + v.kanal : '');
+          var zeile = el('div', 'kchat-video-zeile'); zeile.appendChild(a); zeile.appendChild(k);
+          vb.appendChild(zeile);
+        });
+        if (vb.children.length > 1) blasenEl.appendChild(vb);
+      }
+    }
+    function nachfrage(text) {
+      Array.prototype.slice.call(chips.querySelectorAll('.kchat-nf')).forEach(function (o) { chips.removeChild(o); });
+      var k = el('button', 'ghost kchat-chip kchat-nf', text);
+      k.type = 'button';
+      chips.insertBefore(k, chips.firstChild);
+      while (chips.children.length > 5) chips.removeChild(chips.lastChild);
+    }
+    function zaehlen() { zaehler.textContent = eingabe.value.length + ' / ' + MAX; }
+    eingabe.addEventListener('input', zaehlen);
+    eingabe.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); stellen(eingabe.value); }
+    });
+    chips.addEventListener('click', function (e) {
+      var k = e.target.closest('.kchat-chip');
+      if (k) { eingabe.value = k.textContent; zaehlen(); stellen(eingabe.value); }
+    });
+    function stellen(frage) {
+      if (wartet || !frage.trim()) return;
+      wartet = true; senden.disabled = true;
+      blase(frage.trim(), 'kchat-kind');
+      var denkt = blase({{ (companion_name ~ ' denkt nach …')|tojson }}, 'kchat-karo leise');
+      var daten = new FormData();
+      daten.append(feld, wert);
+      daten.append('frage', frage.trim());
+      var karte = document.querySelector('.adaptiv > .card:not(.disclosure)');
+      daten.append('bildschirm', karte ? karte.innerText.slice(0, 600) : '');
+      daten.append('verlauf', JSON.stringify(verlauf.slice(-3)));
+      var abbruch = new AbortController();
+      var uhr = setTimeout(function () { abbruch.abort(); }, 70000);
+      fetch(ziel, {method: 'POST', body: daten, credentials: 'same-origin', signal: abbruch.signal})
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (d) {
+          zeige(denkt, d);
+          if (d.art === 'antwort') {
+            verlauf.push({frage: frage.trim(), antwort: d.text});
+            if (d.nachfrage) { nachfrage(d.nachfrage); }
+          }
+        })
+        .catch(function () {
+          denkt.className = 'kchat-blase kchat-karo';
+          denkt.textContent = FEHLER;
+        })
+        .then(function () {
+          clearTimeout(uhr); wartet = false; senden.disabled = false;
+          eingabe.value = ''; zaehlen(); eingabe.focus();
+          liste.scrollTop = denkt.offsetTop - liste.offsetTop - 4;
+        });
+    }
+    senden.addEventListener('click', function () { stellen(eingabe.value); });
+  })();
+  </script>
+  {% endif %}
 </details>
 {% endif %}
 {% endif %}

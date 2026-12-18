@@ -27,6 +27,7 @@ from urllib.parse import urlparse
 from . import config, db, jobs, prompts, topics, faecher
 from .domain import ERROR_LABELS
 from .ai import AIClient, AIError
+from .prompttexte import p as _p
 
 log = logging.getLogger("karo.research")
 
@@ -276,15 +277,7 @@ def _suchen(begriffe: list[str], grade: int) -> list[dict]:
     }
     erlaubte = ", ".join(sorted(set(erlaubte_quellen().values())))
     kanaele = ", ".join(ERLAUBTE_KANAELE[:12])
-    prompt = f"""Suche im Netz nach deutschem Lernmaterial für Klassenstufe
-{grade} zu: {', '.join(begriffe[:3])}
-
-Gib nur Treffer von diesen Seiten zurück: {erlaubte}
-Bei YouTube nur diese Kanäle: {kanaele}
-
-Nenne Titel, vollständige URL und, wenn erkennbar, den Kanal. Erfinde keine
-URLs — gib nur zurück, was du tatsächlich gefunden hast. Findest du nichts
-auf diesen Seiten, gib eine leere Liste zurück."""
+    prompt = _p("research.md", "SUCHEN_PROMPT", grade=grade, ausdruck_2=', '.join(begriffe[:3]), erlaubte=erlaubte, kanaele=kanaele)
 
     try:
         daten = client().complete(purpose="research_search", prompt=prompt,
@@ -397,17 +390,7 @@ def job_research_fetch(payload: dict) -> None:
 
     cfg = config.load()
     fach_row = db.q1("SELECT subject FROM topic WHERE id = ?", hit["topic_id"])
-    prompt = f"""Rufe die folgende Seite auf und gib ihren fachlichen
-Lerninhalt wieder — Klassenstufe {cfg.learner_grade} in Deutschland, Fach
-{faecher.name(fach_row["subject"] if fach_row else None)}:
-
-{hit['url']}
-
-Gib den Inhalt in eigenen Worten auf Deutsch wieder: Erklärungen,
-Merkregeln, Rechenwege, Beispiele. Keine Navigation, keine Werbung, keine
-Kommentare, keine Beschreibung der Seite selbst — nur den fachlichen Inhalt.
-Ist die Seite nicht erreichbar oder ohne brauchbaren Lerninhalt, setze
-erreichbar auf false und inhalt auf einen leeren Text. Erfinde nichts."""
+    prompt = _p("research.md", "JOB_RESEARCH_FETCH_PROMPT", ausdruck_1=cfg.learner_grade, ausdruck_2=faecher.name(fach_row['subject'] if fach_row else None), hit_url=hit['url'])
 
     try:
         ergebnis = client().complete(

@@ -50,6 +50,8 @@ services:
       # Optional: Beobachtung der KI-Aufrufe in Langfuse (leer = aus).
       - LANGFUSE_PUBLIC_KEY=${LANGFUSE_PUBLIC_KEY:-}
       - LANGFUSE_SECRET_KEY=${LANGFUSE_SECRET_KEY:-}
+      # Optional: echte deutsche Videovorschläge im Kinder-Chat (sonst Suchlinks).
+      - YOUTUBE_API_KEY=${YOUTUBE_API_KEY:-}
 
     # Die App schreibt eine JSON-Zeile pro Logeintrag nach stdout, der
     # Docker-Treiber sammelt sie. Ohne Grenze wuerde ein Dauerfehler

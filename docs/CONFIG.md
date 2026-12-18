@@ -15,6 +15,10 @@ nie in Docs, Logs oder Env-Defaults abgelegt. Welche: siehe
 `config.timezone` > `Europe/Berlin`. Alle Tagesgrenzen (Lernzeit, Heute, Woche,
 Welt) nutzen diese Funktion.
 
+Der **Kinder-Chat** hat eigene Felder (`chat_aktiv`, `chat_provider`, `chat_model`) und
+Ops-Werte (`chat_frage_max_zeichen`, `chat_max_fragen_pro_stunde`, `chat_max_tokens`,
+`ai_lokal_base_url`) — siehe `docs/kinder-chat.md`.
+
 ---
 
 ## Http / Session / Betrieb

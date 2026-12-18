@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import re
+from contextvars import ContextVar
 from functools import lru_cache
 from pathlib import Path
 
@@ -33,6 +34,15 @@ _ROH_BLOCK = re.compile(
 _ATTR = re.compile(
     r'(\b(?:title|aria-label|placeholder|alt|data-confirm|data-label)=")([^"]*)(")')
 _BUCHSTABE = re.compile(r"[A-Za-zÄÖÜäöüß]")
+_LANGES_WORT = re.compile(r"[A-Za-zÄÖÜäöüß]{4,}")
+
+
+_AKTUELL: ContextVar[str] = ContextVar("karo_sprache", default=STANDARD)
+
+
+def aktuelle_sprache() -> str:
+    """Die Sprache der laufenden Anfrage (auch in Threads, die sie startet)."""
+    return _AKTUELL.get()
 
 
 def sprache(request) -> str:
@@ -56,12 +66,29 @@ def _woerterbuch(code: str):
             continue
         if "{}" in de:
             teile = [re.escape(t) for t in de.split("{}")]
-            muster.append((re.compile("^" + "(.+?)".join(teile) + "$", re.S),
-                           uebersetzt))
+            # Ein Muster, das fast nur aus {} besteht („{} von {}“), darf keine
+            # deutschen Sätze zerlegen: seine Platzhalter nehmen dann nur Zahlen
+            # und Kurzwörter an.
+            nur_luft = len(_BUCHSTABE.findall(de.replace("{}", ""))) <= 3
+            muster.append((re.compile("^" + "(.*?)".join(teile) + "$", re.S),
+                           uebersetzt, nur_luft))
         else:
             fest[de] = uebersetzt
     muster.sort(key=lambda m: -len(m[0].pattern))
     return fest, muster
+
+
+def fuer_browser(code: str) -> dict:
+    """Das Wörterbuch für das Skript im Browser (`static/i18n.js`): feste Einträge
+    und Muster mit `{}` — damit übersetzt es, was Skripte erst nach dem
+    Laden der Seite einfügen (Statusmeldungen, Fehlertexte)."""
+    roh = {}
+    datei = LOCALES / f"{code}.json"
+    if datei.exists():
+        roh = json.loads(datei.read_text(encoding="utf-8"))
+    fest = {k: v for k, v in roh.items() if not k.startswith("_") and "{}" not in k}
+    muster = [[k, v] for k, v in roh.items() if not k.startswith("_") and "{}" in k]
+    return {"fest": fest, "muster": muster}
 
 
 def neu_laden() -> None:
@@ -75,8 +102,10 @@ def _uebersetze_text(text: str, code: str) -> str:
     fest, muster = _woerterbuch(code)
     ziel = fest.get(kern)
     if ziel is None:
-        for rx, vorlage in muster:
+        for rx, vorlage, nur_luft in muster:
             m = rx.match(kern)
+            if m and nur_luft and any(_LANGES_WORT.search(g) for g in m.groups()):
+                continue
             if m:
                 ziel = vorlage
                 for teil in m.groups():
@@ -96,7 +125,12 @@ def uebersetze_html(html: str, code: str) -> str:
     geschuetzt: list[str] = []
 
     def schuetzen(m):
-        geschuetzt.append(m.group(0))
+        block = m.group(0)
+        oeffnend = re.match(r"<[^>]*>", block).group(0)
+        if oeffnend != block:     # Attribute des öffnenden Tags (z. B. placeholder) schon
+            block = _ATTR.sub(lambda a: a.group(1) + _uebersetze_text(a.group(2), code) + a.group(3),
+                              oeffnend) + block[len(oeffnend):]
+        geschuetzt.append(block)
         return f"\x00{len(geschuetzt) - 1}\x00"
 
     ohne = _ROH_BLOCK.sub(schuetzen, html)
@@ -117,8 +151,61 @@ def uebersetze_html(html: str, code: str) -> str:
                   count=1)
 
 
+_SCHALTER_STIL = (
+    "<style>.sprach-schalter--frei{position:fixed;top:.6rem;right:.6rem;z-index:60;display:inline-flex;"
+    "background:#fff;color:#4a2fb0;border:2px solid #6d4adf;border-radius:999px;overflow:hidden;"
+    "font:700 .78rem/1 system-ui,sans-serif;letter-spacing:.04em;box-shadow:0 2px 8px rgba(0,0,0,.15)}"
+    ".sprach-schalter--frei a{padding:.42rem .65rem;text-decoration:none;color:inherit;opacity:.7}"
+    '.sprach-schalter--frei a[aria-current="true"]{background:#6d4adf;color:#fff;opacity:1}</style>')
+
+
+def _schalter_html(pfad: str, query: str, code: str) -> str:
+    from urllib.parse import quote
+    ziel = quote(pfad + ("?" + query if query else ""), safe="")
+    de = ' aria-current="true"' if code != "en" else ""
+    en = ' aria-current="true"' if code == "en" else ""
+    return (_SCHALTER_STIL + '<div class="sprach-schalter sprach-schalter--frei" role="group" '
+            'aria-label="Language / Sprache">'
+            f'<a href="/sprache/en?ziel={ziel}" lang="en" hreflang="en"{en}>EN</a>'
+            f'<a href="/sprache/de?ziel={ziel}" lang="de" hreflang="de"{de}>DE</a></div>')
+
+
+def schalter_ergaenzen(html: str, status: int, pfad: str, query: str, code: str) -> str:
+    """Sperr- und Fehlerseiten ohne Vorlage bekommen den Umschalter dazu.
+
+    Seiten aus Vorlagen haben ihn schon (`base.html`). Ganze Dokumente mit Status
+    200 bleiben unberührt — auch erzeugtes Lernmaterial, das als eigene HTML-Seite
+    ausgeliefert wird und byte-genau bleiben muss. Dasselbe gilt für
+    Teilstücke, die ein Skript nachlädt."""
+    if "sprach-schalter" in html or status < 400 or "<html" in html.lower():
+        return html
+    return html + _schalter_html(pfad, query, code)
+
+
+def seite_fuer_scope(html: str, status: int, scope) -> str:
+    """Eine ohne Vorlage gebaute Seite (z. B. die 500-Seite der äußersten
+    Middleware) in die gewählte Sprache bringen und mit Umschalter versehen."""
+    cookies = {}
+    for name, wert in scope.get("headers", []):
+        if name == b"cookie":
+            for stueck in wert.decode("latin-1").split(";"):
+                k, _, v = stueck.strip().partition("=")
+                cookies[k] = v
+    code = cookies.get(COOKIE, STANDARD)
+    code = code if code in SPRACHEN else STANDARD
+    html = schalter_ergaenzen(html, status, scope.get("path", "/"),
+                              scope.get("query_string", b"").decode("latin-1"), code)
+    return uebersetze_html(html, code)
+
+
+def _ki_uebersetzung() -> bool:
+    from . import config
+    return config.ops().seiten_ki_uebersetzung
+
+
 class SpracheMiddleware:
-    """Uebersetzt ausgelieferte HTML-Seiten in die gewaehlte Sprache."""
+    """Uebersetzt ausgelieferte HTML-Seiten in die gewaehlte Sprache und ergaenzt
+    auf jeder Seite den EN/DE-Umschalter, falls ihre Vorlage keinen hat."""
 
     def __init__(self, app):
         self.app = app
@@ -133,8 +220,11 @@ class SpracheMiddleware:
                     k, _, v = stueck.strip().partition("=")
                     cookies[k] = v
         code = cookies.get(COOKIE, STANDARD)
-        if code not in SPRACHEN or code == STANDARD:
-            return await self.app(scope, receive, send)
+        if code not in SPRACHEN:
+            code = STANDARD
+        _AKTUELL.set(code)
+        pfad = scope.get("path", "/")
+        query = scope.get("query_string", b"").decode("latin-1")
 
         start = None
         teile: list[bytes] = []
@@ -156,7 +246,13 @@ class SpracheMiddleware:
                 if message.get("more_body"):
                     return
                 text = b"".join(teile).decode("utf-8", errors="replace")
-                body = uebersetze_html(text, code).encode("utf-8")
+                text = schalter_ergaenzen(text, start.get("status", 200), pfad, query, code)
+                text = uebersetze_html(text, code)
+                if code == "en" and _ki_uebersetzung():
+                    from . import uebersetzung
+                    from starlette.concurrency import run_in_threadpool
+                    text = await run_in_threadpool(uebersetzung.nachuebersetzen, text, code)
+                body = text.encode("utf-8")
                 headers = [(k, v) for k, v in start.get("headers", [])
                            if k.lower() != b"content-length"]
                 headers.append((b"content-length", str(len(body)).encode()))

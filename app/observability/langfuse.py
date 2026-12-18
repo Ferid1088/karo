@@ -20,6 +20,7 @@ import logging
 import os
 import queue
 import threading
+import time
 import urllib.request
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -157,13 +158,38 @@ def _senden(batch: list[dict]) -> bool:
                  "Content-Type": "application/json",
                  "x-langfuse-ingestion-version": "4"},
         method="POST")
-    try:
-        with urllib.request.urlopen(req, timeout=10) as r:   # noqa: S310
-            r.read()
-        return True
-    except Exception as exc:  # noqa: BLE001
-        if not _gewarnt:
-            _gewarnt = True
-            log.warning("Langfuse nicht erreichbar (%s) — Beobachtung pausiert "
-                        "still weiter", type(exc).__name__)
-        return False
+    letzter = None
+    for versuch in (1, 2):                      # ein zweiter Versuch fängt kurze Aussetzer ab
+        try:
+            with urllib.request.urlopen(req, timeout=15) as r:   # noqa: S310
+                r.read()
+            return True
+        except Exception as exc:  # noqa: BLE001
+            letzter = exc
+            if versuch == 1:
+                time.sleep(2)
+    _warnen(letzter)
+    return False
+
+
+_letzte_warnung = 0.0
+
+
+def _warnen(exc) -> None:
+    """Jeden Fehlschlag sichtbar machen (höchstens einmal pro Minute), mit Status und Antwort."""
+    global _gewarnt, _letzte_warnung
+    jetzt = time.time()
+    if jetzt - _letzte_warnung < 60:
+        return
+    _letzte_warnung = jetzt
+    _gewarnt = True
+    detail = type(exc).__name__
+    code = getattr(exc, "code", None)
+    if code is not None:
+        try:
+            detail += f" {code}: {exc.read()[:200].decode('utf-8', 'replace')}"
+        except Exception:  # noqa: BLE001
+            detail += f" {code}"
+    elif str(exc):
+        detail += f": {str(exc)[:120]}"
+    log.warning("Langfuse nicht erreichbar (%s) — Beobachtung läuft still weiter", detail)

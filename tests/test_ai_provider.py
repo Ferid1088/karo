@@ -150,6 +150,9 @@ def test_kein_ai_netzwerk_ausserhalb_der_adapter():
         # Beobachtung (Langfuse): sendet nur schon geschwärzte Audit-Daten,
         # aus ohne Schlüssel — kein KI-Anbieter, kein Inhalt für Antworten.
         APP / "observability" / "langfuse.py",
+        # Videovorschläge im Kinder-Chat: YouTube Data API (nur mit eigenem
+        # Schlüssel), kein KI-Anbieter und keine Kindesdaten — nur Stichwörter.
+        APP / "chat" / "videos.py",
     }
     treffer = []
     for pfad in APP.rglob("*.py"):

@@ -10,12 +10,14 @@ import os
 from .base import AISetupError
 from .provider import AIProvider
 from .providers.apimaster import APIMasterProvider
+from .providers.lokal import LokalProvider
 from .providers.openrouter import OpenRouterProvider
 
 #: Anbieter-Schlüssel → Adapter-Klasse. Neue Anbieter tragen hier eine Zeile
 #: ein — sonst nirgendwo.
 PROVIDERS: dict[str, type] = {
     "apimaster": APIMasterProvider,
+    "lokal": LokalProvider,
     "openrouter": OpenRouterProvider,
 }
 

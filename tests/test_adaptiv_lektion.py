@@ -320,8 +320,11 @@ def test_hilfe_ist_in_jeder_phase_erreichbar(client, fake_llm,
 
 def test_hilfe_kann_den_zustand_gar_nicht_aendern(client, fake_llm,
                                                   app_env):
-    """B4: Die Hilfe ist reines Aufklappen — sie schickt nichts an den Server,
-    kann also Phase, Versuche, Beherrschung und Tipps nicht verändern."""
+    """B4: Die Hilfe kann Phase, Versuche, Beherrschung und Tipps nicht
+    verändern. Sie ist Aufklappen — mit einer Ausnahme: der Kinder-Chat unter
+    „Ich habe eine andere Frage“ fragt den Server, aber nur lesend
+    (`/frage`). Kein Formular, keine andere Adresse, und die Probe unten
+    zeigt, dass eine Frage den Zustand nicht anfasst."""
     token = _kind(client, fake_llm, app_env)
     seite = _bis_zur_gefuehrten_aufgabe(client, token)
     vorher = dict(_phase(app_env))
@@ -329,8 +332,11 @@ def test_hilfe_kann_den_zustand_gar_nicht_aendern(client, fake_llm,
     for block in re.findall(r"<details[^>]*>(.*?)</details>", seite.text,
                             re.S):
         assert "<form" not in block
-        assert "/lernen/adaptiv/" not in block
+        adressen = set(re.findall(r"/lernen/adaptiv/[a-z-]+", block))
+        assert adressen <= {"/lernen/adaptiv/frage"}, adressen
 
+    client.post("/lernen/adaptiv/frage",
+                data={"_csrf": token, "frage": "Was heißt Nenner?"})
     assert dict(_phase(app_env)) == vorher
 
 

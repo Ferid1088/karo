@@ -143,13 +143,12 @@ def _modell(text: str, fach: str) -> str | None:
         return None
     try:
         from .ai.client import AIClient
+        from .prompttexte import p as _p
         antwort = AIClient.from_config(cfg).complete(
             purpose="fach_pruefen",
             max_tokens=config.ops().llm_fach_max_tokens, schema=FACH_SCHEMA,
-            prompt=("Zu welchem Schulfach gehört dieses Lernthema eines Schulkinds? "
-                    f"Antworte mit {', '.join(FAECHER)} oder andere.\n"
-                    f"Aktives Fach: {NAMEN[fach]}\n"
-                    f"Thema: {pii.scrub(text, cfg.learner_name)[:300]}"))
+            prompt=_p("faecher.md", "FACH_PRUEFEN", faecher=', '.join(FAECHER),
+                      aktiv=NAMEN[fach], thema=pii.scrub(text, cfg.learner_name)[:300]))
         wert = str((antwort.data or {}).get("fach", "")).strip().lower()
     except Exception:
         log.info("Fachprüfung durch das Modell nicht möglich", exc_info=True)

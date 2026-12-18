@@ -23,6 +23,7 @@
   {% if ui_area|default('child') == 'child' %}<link rel="stylesheet" href="/static/themes.css?v={{ asset_version|default('0') }}"><script src="/static/theme-picker.js?v={{ asset_version|default('0') }}" defer></script>{% endif %}
   {% block page_styles %}{% endblock %}
   <script src="/static/simple.js?v={{ asset_version|default('0') }}" defer></script>
+  {% if request.cookies.get('karo_lang') == 'en' %}<script src="/static/i18n.js?v={{ asset_version|default('0') }}" defer></script>{% endif %}
   <script src="/static/drafts.js?v={{ asset_version|default('0') }}" defer></script>
   {# Lernzeit wird nur auf den Lernseiten des Kindes gemessen — nicht auf
      "Heute", nicht im Elternbereich und nicht in "Meine Welt". #}
@@ -61,6 +62,16 @@
 {%- endmacro %}
 
 {% macro icon(name) -%}<svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>{%- endmacro %}
+{% if not show_nav|default(true) %}
+{# Ohne Kopfzeile (Anmeldung, Einrichtung, Lernrunde …) steht der Umschalter
+   frei oben rechts — die Sprache lässt sich auf jeder Seite wechseln. #}
+{% set sprache_jetzt = request.cookies.get('karo_lang', 'de') %}
+{% set sprache_ziel = (request.url.path ~ ('?' ~ request.url.query if request.url.query else ''))|urlencode %}
+<div class="sprach-schalter sprach-schalter--frei" role="group" aria-label="Language / Sprache">
+  <a href="/sprache/en?ziel={{ sprache_ziel }}" lang="en" hreflang="en" {{ 'aria-current=true' if sprache_jetzt == 'en' }}>EN</a>
+  <a href="/sprache/de?ziel={{ sprache_ziel }}" lang="de" hreflang="de" {{ 'aria-current=true' if sprache_jetzt != 'en' }}>DE</a>
+</div>
+{% endif %}
 {% if show_nav|default(true) %}
 <a class="skip-link" href="#inhalt">Zum Inhalt</a>
 <header class="simple-header">
